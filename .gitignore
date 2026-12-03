@@ -1,0 +1,14 @@
+# Dipendenze (si reinstallano con npm install)
+node_modules/
+
+# Dati locali: stato dello show, registri delle repliche
+# e certificato HTTPS con chiave privata — NON vanno pubblicati
+data/
+
+# Copia del codice prima delle modifiche
+backup-originale/
+
+# File di sistema / editor
+.DS_Store
+.vscode/
+*.log

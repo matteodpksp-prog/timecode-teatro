@@ -1,0 +1,1884 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pannello Regia - Master Clock & LTC Audio</title>
+    <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+    <link rel="manifest" href="/manifest-master.webmanifest">
+    <meta name="theme-color" content="#0a0c10">
+    <link rel="apple-touch-icon" href="/icons/icon-192.png">
+    <!-- Font locali: funzionano anche senza Internet -->
+    <link rel="stylesheet" href="/vendor/fontsource/inter/400.css">
+    <link rel="stylesheet" href="/vendor/fontsource/inter/500.css">
+    <link rel="stylesheet" href="/vendor/fontsource/inter/600.css">
+    <link rel="stylesheet" href="/vendor/fontsource/inter/700.css">
+    <link rel="stylesheet" href="/vendor/fontsource/inter/800.css">
+    <link rel="stylesheet" href="/vendor/fontsource/jetbrains-mono/500.css">
+    <link rel="stylesheet" href="/vendor/fontsource/jetbrains-mono/700.css">
+    <style>
+        :root {
+            --bg-0: #0a0c10;
+            --bg-1: #12151c;
+            --bg-2: #171b24;
+            --bg-3: #1e2430;
+            --border: #262d3b;
+            --border-soft: #1c2230;
+            --text: #e7ecf3;
+            --text-dim: #93a0b4;
+            --text-faint: #5f6b7e;
+            --accent: #00e5c0;
+            --accent-soft: rgba(0, 229, 192, 0.14);
+            --amber: #ffb020;
+            --radius: 14px;
+            --radius-sm: 9px;
+            --shadow: 0 10px 30px rgba(0,0,0,0.45);
+            --ease: cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        * { box-sizing: border-box; }
+
+        html { scroll-behavior: smooth; }
+
+        body {
+            background:
+                radial-gradient(1100px 600px at 15% -10%, rgba(0,229,192,0.07), transparent 60%),
+                radial-gradient(900px 500px at 110% 10%, rgba(120,90,255,0.07), transparent 60%),
+                var(--bg-0);
+            color: var(--text);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+            margin: 0;
+            padding: 24px 22px 60px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        h1 {
+            color: #fff;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            font-size: clamp(20px, 2.4vw, 30px);
+            margin: 4px 0 2px;
+            animation: fadeSlideDown 0.6s var(--ease) both;
+        }
+
+        h1::before {
+            content: '';
+            display: inline-block;
+            width: 9px; height: 9px;
+            border-radius: 50%;
+            background: var(--accent);
+            margin-right: 12px;
+            vertical-align: middle;
+            box-shadow: 0 0 12px var(--accent);
+            animation: pulseDot 2s ease-in-out infinite;
+        }
+
+        h3 {
+            font-size: 13px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--text-dim);
+            margin: 0 0 14px;
+        }
+
+        #timecode {
+            font-size: clamp(46px, 7vw, 92px);
+            font-family: 'JetBrains Mono', 'Courier New', monospace;
+            font-weight: 700;
+            color: var(--accent);
+            margin: 8px 0 0;
+            letter-spacing: 0.03em;
+            line-height: 1;
+            font-variant-numeric: tabular-nums;
+            text-shadow: 0 0 28px rgba(0, 229, 192, 0.35), 0 0 60px rgba(0, 229, 192, 0.12);
+            animation: fadeSlideDown 0.7s var(--ease) both;
+        }
+
+        .tod-display {
+            font-size: clamp(12px, 1.5vw, 17px);
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 500;
+            color: var(--text-faint);
+            margin: 6px 0 26px;
+            letter-spacing: 0.04em;
+            animation: fadeSlideDown 0.8s var(--ease) both;
+        }
+
+        .tod-display span:last-child { color: var(--text-dim); }
+
+        .main-container {
+            display: flex;
+            gap: 18px;
+            width: 100%;
+            max-width: 1500px;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: flex-start;
+        }
+
+        .panel {
+            background: linear-gradient(180deg, var(--bg-2), var(--bg-1));
+            padding: 22px;
+            border-radius: var(--radius);
+            border: 1px solid var(--border-soft);
+            box-shadow: var(--shadow);
+            flex: 1 1 340px;
+            min-width: 320px;
+            position: relative;
+            transition: border-color 0.25s var(--ease), transform 0.25s var(--ease), box-shadow 0.25s var(--ease);
+            animation: panelIn 0.55s var(--ease) both;
+        }
+
+        .panel:hover {
+            border-color: var(--border);
+            box-shadow: 0 14px 40px rgba(0,0,0,0.55);
+        }
+
+        .panel::after {
+            content: '';
+            position: absolute;
+            inset: 0 0 auto 0;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.10), transparent);
+            border-radius: var(--radius) var(--radius) 0 0;
+            pointer-events: none;
+        }
+
+        .panel:nth-child(1) { animation-delay: 0.05s; }
+        .panel:nth-child(2) { animation-delay: 0.10s; }
+        .panel:nth-child(3) { animation-delay: 0.15s; }
+        .panel:nth-child(4) { animation-delay: 0.20s; }
+        .panel:nth-child(5) { animation-delay: 0.25s; }
+        .panel:nth-child(6) { animation-delay: 0.30s; }
+
+        .panel[data-panel-id="messaggi"] { flex: 1.2 1 380px; }
+
+        .network-panel {
+            max-width: 280px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+        }
+
+        /* --- BOTTONI --- */
+        button {
+            font-family: inherit;
+            font-size: 14px;
+            padding: 11px 16px;
+            border: 1px solid transparent;
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            font-weight: 600;
+            margin: 5px 0;
+            color: #fff;
+            position: relative;
+            overflow: hidden;
+            transition: transform 0.15s var(--ease), box-shadow 0.25s var(--ease),
+                        background-color 0.2s var(--ease), filter 0.2s var(--ease),
+                        opacity 0.2s var(--ease), border-color 0.2s var(--ease);
+            will-change: transform;
+        }
+
+        button::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(circle at var(--mx, 50%) var(--my, 50%), rgba(255,255,255,0.28), transparent 55%);
+            opacity: 0;
+            transition: opacity 0.35s var(--ease);
+            pointer-events: none;
+        }
+
+        button:hover { transform: translateY(-2px); filter: brightness(1.08); }
+        button:hover::after { opacity: 0.9; }
+        button:active { transform: translateY(0) scale(0.98); }
+        button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+        .btn-start { background-color: #1f9d55; box-shadow: 0 6px 16px rgba(31,157,85,0.28); }
+        .btn-start:hover { box-shadow: 0 10px 24px rgba(31,157,85,0.42); }
+        .btn-stop { background-color: #d63b3b; box-shadow: 0 6px 16px rgba(214,59,59,0.28); }
+        .btn-stop:hover { box-shadow: 0 10px 24px rgba(214,59,59,0.42); }
+        .btn-reset { background-color: #e08a12; color: #14171e; box-shadow: 0 6px 16px rgba(224,138,18,0.28); }
+        .btn-reset:hover { box-shadow: 0 10px 24px rgba(224,138,18,0.42); }
+        .btn-ping { background-color: #1d84c9; padding: 7px 13px; font-size: 12px; }
+        .btn-save { background-color: #39414f; padding: 7px 13px; font-size: 12px; }
+        .btn-save:hover { background-color: #47506180; background-color: #475061; }
+        .btn-ltc {
+            background-color: #c2185b; width: 100%; font-size: 15px; margin-top: 12px;
+            box-shadow: 0 6px 18px rgba(194,24,91,0.3);
+        }
+        .btn-ltc.active {
+            background-color: #00e676; color: #06251a;
+            box-shadow: 0 0 20px rgba(0,230,118,0.55), 0 0 45px rgba(0,230,118,0.25);
+            animation: ltcGlow 1.8s ease-in-out infinite;
+        }
+        .btn-upload {
+            background: linear-gradient(135deg, #8a37b8, #6a1f9a);
+            width: 100%; font-size: 15px; margin-bottom: 12px;
+            box-shadow: 0 6px 18px rgba(122,42,168,0.3);
+        }
+        .btn-ciak {
+            background: linear-gradient(180deg, #ffffff, #e8e8e8);
+            color: #101318;
+            border: 2px dashed #101318;
+            padding: 14px 20px;
+            width: 100%;
+            font-size: 17px;
+            font-weight: 800;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            margin-bottom: 18px;
+        }
+        .btn-ciak:hover { box-shadow: 0 10px 26px rgba(255,255,255,0.16); }
+        .btn-ciak:active { animation: shake 0.4s var(--ease); }
+        .btn-send { background-color: #1b6fd6; width: 100%; margin-top: 12px; box-shadow: 0 6px 18px rgba(27,111,214,0.28); }
+        .btn-send:hover { box-shadow: 0 10px 26px rgba(27,111,214,0.42); }
+
+        /* --- INPUT --- */
+        select, input[type="text"], input[type="time"], input[type="range"] {
+            font-family: inherit;
+            font-size: 14px;
+            padding: 10px 12px;
+            border-radius: var(--radius-sm);
+            background: var(--bg-3);
+            color: var(--text);
+            border: 1px solid var(--border);
+            width: 100%;
+            transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease), background-color 0.2s var(--ease);
+        }
+        input[type="time"] { color-scheme: dark; font-family: 'JetBrains Mono', monospace; }
+        select:hover, input[type="text"]:hover { border-color: #35405680; border-color: #354056; }
+        select:focus, input[type="text"]:focus, input[type="time"]:focus {
+            outline: none;
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px var(--accent-soft);
+        }
+        select { cursor: pointer; appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--text-dim) 50%), linear-gradient(135deg, var(--text-dim) 50%, transparent 50%); background-position: calc(100% - 18px) center, calc(100% - 13px) center; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; padding-right: 34px; }
+
+        input[type="range"] {
+            -webkit-appearance: none; appearance: none;
+            height: 6px; padding: 0; border: none; border-radius: 99px;
+            background: linear-gradient(90deg, var(--accent) 0%, var(--accent) 25%, var(--bg-3) 25%);
+            cursor: pointer;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none; appearance: none;
+            width: 18px; height: 18px; border-radius: 50%;
+            background: #fff;
+            border: 3px solid var(--accent);
+            box-shadow: 0 2px 10px rgba(0,229,192,0.5);
+            transition: transform 0.15s var(--ease);
+        }
+        input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.15); }
+        input[type="range"]::-moz-range-thumb { width: 15px; height: 15px; border-radius: 50%; background: #fff; border: 3px solid var(--accent); }
+
+        hr { border: none; height: 1px; background: var(--border-soft); margin: 20px 0; }
+
+        #qr-image {
+            background: #fff;
+            padding: 10px;
+            border-radius: 10px;
+            margin-top: 12px;
+            width: 140px; height: 140px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+            transition: transform 0.3s var(--ease);
+        }
+        #qr-image:hover { transform: scale(1.04); }
+
+        .link-box {
+            background: var(--bg-3);
+            padding: 11px;
+            border-radius: var(--radius-sm);
+            font-family: 'JetBrains Mono', monospace;
+            word-break: break-all;
+            margin: 12px 0 0;
+            width: 100%;
+            font-size: 12px;
+            color: var(--accent);
+            border: 1px solid var(--border-soft);
+        }
+
+        /* --- TABELLA --- */
+        table { width: 100%; border-collapse: collapse; margin-top: 12px; text-align: left; }
+        th, td { padding: 10px 8px; border-bottom: 1px solid var(--border-soft); }
+        th { color: var(--text-faint); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+        tbody tr { transition: background-color 0.2s var(--ease); }
+        tbody tr:hover { background: rgba(255,255,255,0.025); }
+        tbody tr:last-child td { border-bottom: none; }
+
+        /* --- WHEEL PICKER --- */
+        .picker-wrapper {
+            position: relative;
+            height: 180px;
+            overflow: hidden;
+            background: radial-gradient(120% 100% at 50% 0%, #151a23, #0c0f14);
+            border-radius: var(--radius-sm);
+            border: 1px solid rgba(255,176,32,0.35);
+            margin: 12px 0;
+            box-shadow: inset 0 8px 26px rgba(0,0,0,0.55);
+        }
+        .picker-wrapper::before, .picker-wrapper::after {
+            content: '';
+            position: absolute;
+            left: 0; right: 0;
+            height: 60px;
+            pointer-events: none;
+            z-index: 2;
+        }
+        .picker-wrapper::before { top: 0; background: linear-gradient(to bottom, rgba(12,15,20,0.96), rgba(12,15,20,0)); }
+        .picker-wrapper::after { bottom: 0; background: linear-gradient(to top, rgba(12,15,20,0.96), rgba(12,15,20,0)); }
+
+        .picker-selection-highlight {
+            position: absolute;
+            top: 60px; left: 5px; right: 5px; height: 60px;
+            background: var(--accent-soft);
+            border-top: 1px solid var(--accent);
+            border-bottom: 1px solid var(--accent);
+            border-radius: var(--radius-sm);
+            pointer-events: none;
+            z-index: 1;
+            animation: highlightPulse 2.4s ease-in-out infinite;
+        }
+        .picker-list {
+            height: 100%;
+            overflow-y: scroll;
+            scroll-snap-type: y mandatory;
+            padding: 60px 0;
+            box-sizing: border-box;
+            scrollbar-width: none;
+            -webkit-overflow-scrolling: touch;
+        }
+        .picker-list::-webkit-scrollbar { display: none; }
+
+        .picker-item {
+            height: 60px;
+            scroll-snap-align: center;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 0 10px;
+            box-sizing: border-box;
+            cursor: pointer;
+            transition: transform 0.28s var(--ease), opacity 0.28s var(--ease), color 0.28s var(--ease);
+            opacity: 0.32;
+            transform: scale(0.9);
+        }
+        .picker-item:hover { opacity: 0.7; }
+        .picker-item.active {
+            opacity: 1;
+            transform: scale(1.06);
+            color: var(--accent);
+        }
+        .item-scena { font-size: 12px; font-weight: 700; color: var(--amber); letter-spacing: 0.05em; }
+        .item-nome { font-size: 16px; font-weight: 700; color: #fff; }
+        .item-note { font-size: 11px; color: var(--text-faint); font-style: italic; }
+
+        /* --- SAFETY BOX --- */
+        .safety-box {
+            background: linear-gradient(180deg, rgba(255,176,32,0.10), rgba(255,176,32,0.04));
+            border: 1px solid rgba(255,176,32,0.5);
+            border-radius: var(--radius-sm);
+            padding: 14px;
+            margin-top: 16px;
+            font-size: 12px;
+            line-height: 1.55;
+            color: #f0d9a8;
+            position: relative;
+        }
+        .safety-box::before {
+            content: '';
+            position: absolute;
+            left: 0; top: 12px; bottom: 12px;
+            width: 3px; border-radius: 3px;
+            background: var(--amber);
+            box-shadow: 0 0 12px rgba(255,176,32,0.6);
+        }
+        .safety-title { color: var(--amber); font-weight: 800; font-size: 12px; letter-spacing: 0.06em; margin-bottom: 8px; }
+
+        .gain-container { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+        .gain-val { font-family: 'JetBrains Mono', monospace; font-weight: 700; color: var(--accent); min-width: 60px; }
+
+        /* --- DRAG & RESIZE PANELS --- */
+        .panel-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin: -4px 0 12px;
+        }
+        .panel-head h3 { margin: 0; }
+        .panel-drag {
+            cursor: grab;
+            color: var(--text-faint);
+            user-select: none;
+            font-size: 15px;
+            letter-spacing: 2px;
+            line-height: 1;
+            padding: 4px 6px;
+            border-radius: 6px;
+            transition: color 0.2s var(--ease), background-color 0.2s var(--ease);
+        }
+        .panel-drag:hover { color: var(--accent); background: rgba(255,255,255,0.04); }
+        .panel-drag:active { cursor: grabbing; }
+        .panel .resize-handle {
+            position: absolute;
+            right: 2px; bottom: 2px;
+            width: 18px; height: 18px;
+            cursor: nwse-resize;
+            opacity: 0.4;
+            transition: opacity 0.2s var(--ease);
+            z-index: 5;
+            background:
+                linear-gradient(135deg, transparent 0 55%, var(--text-faint) 55% 62%, transparent 62% 74%, var(--text-faint) 74% 81%, transparent 81%);
+            border-bottom-right-radius: var(--radius);
+        }
+        .panel:hover .resize-handle { opacity: 0.9; }
+        .panel.dragging {
+            cursor: grabbing;
+            border-color: var(--accent);
+            box-shadow: 0 22px 55px rgba(0,0,0,0.65), 0 0 0 1px var(--accent-soft);
+            z-index: 50;
+            transition: none;
+        }
+        .panel.dragging .panel-drag { color: var(--accent); }
+        .layout-toolbar {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            margin: 0 0 18px;
+        }
+        .layout-toolbar button {
+            font-size: 12px;
+            padding: 8px 14px;
+            margin: 0;
+            background: var(--bg-3);
+            border: 1px solid var(--border);
+            color: var(--text-dim);
+        }
+        .layout-toolbar button:hover { color: var(--text); border-color: var(--accent); }
+        .layout-hint { font-size: 11px; color: var(--text-faint); }
+
+        /* --- SCROLLBAR GLOBALE --- */
+        ::-webkit-scrollbar { width: 10px; height: 10px; }
+        ::-webkit-scrollbar-track { background: var(--bg-0); }
+        ::-webkit-scrollbar-thumb { background: #2c3444; border-radius: 99px; border: 2px solid var(--bg-0); }
+        ::-webkit-scrollbar-thumb:hover { background: #3a4457; }
+
+        /* --- ANIMAZIONI --- */
+        @keyframes fadeSlideDown {
+            from { opacity: 0; transform: translateY(-14px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes panelIn {
+            from { opacity: 0; transform: translateY(22px) scale(0.985); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes pulseDot {
+            0%, 100% { opacity: 1; box-shadow: 0 0 12px var(--accent); }
+            50% { opacity: 0.4; box-shadow: 0 0 4px var(--accent); }
+        }
+        @keyframes highlightPulse {
+            0%, 100% { box-shadow: inset 0 0 18px rgba(0,229,192,0.06); }
+            50% { box-shadow: inset 0 0 26px rgba(0,229,192,0.18); }
+        }
+        @keyframes ltcGlow {
+            0%, 100% { box-shadow: 0 0 20px rgba(0,230,118,0.55), 0 0 45px rgba(0,230,118,0.25); }
+            50% { box-shadow: 0 0 30px rgba(0,230,118,0.85), 0 0 65px rgba(0,230,118,0.4); }
+        }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-4px); }
+            40% { transform: translateX(4px); }
+            60% { transform: translateX(-3px); }
+            80% { transform: translateX(3px); }
+        }
+
+        /* --- NUOVI ELEMENTI --- */
+        #timecode.paused { color: var(--amber); text-shadow: 0 0 28px rgba(255,176,32,0.3); }
+        #timecode.stopped { color: var(--text-dim); text-shadow: none; }
+
+        #conn-status {
+            position: fixed; top: 14px; right: 18px; z-index: 100;
+            display: flex; align-items: center; gap: 8px;
+            font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+            color: var(--text-faint);
+            background: rgba(18,21,28,0.85); border: 1px solid var(--border-soft);
+            padding: 6px 12px; border-radius: 99px; backdrop-filter: blur(6px);
+        }
+        #conn-status .dot { width: 8px; height: 8px; border-radius: 50%; background: #d63b3b; box-shadow: 0 0 8px #d63b3b; }
+        #conn-status.online .dot { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+        #conn-status:not(.online) { color: #ff6b6b; border-color: rgba(214,59,59,0.5); }
+
+        .row { display: flex; gap: 10px; align-items: center; }
+        .row > * { margin: 0; }
+        .row > input, .row > select { flex: 1 1 auto; min-width: 0; width: auto; }
+        .row > button { flex: 0 0 auto; white-space: nowrap; }
+        .transport { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+        .transport button { margin: 0; }
+        .goto-row { margin-top: 12px; }
+        .goto-row input { font-family: 'JetBrains Mono', monospace; }
+        .btn-goto { background-color: #39414f; white-space: nowrap; }
+        .btn-prev { flex: 1; background: #39414f; }
+        .btn-next { flex: 1; background: #0288d1; }
+        .hint { font-size: 11px; color: var(--text-faint); margin-top: 8px; line-height: 1.5; }
+        .hint kbd {
+            font-family: 'JetBrains Mono', monospace; font-size: 10px;
+            background: var(--bg-3); border: 1px solid var(--border); border-bottom-width: 2px;
+            border-radius: 4px; padding: 1px 5px; color: var(--text-dim);
+        }
+        .csv-status { font-size: 12px; color: var(--text-dim); min-height: 16px; }
+        .csv-status.err { color: #ff6b6b; }
+        .client-name { font-weight: 700; color: var(--accent); }
+        .client-ip { font-size: 11px; color: var(--text-faint); font-family: 'JetBrains Mono', monospace; }
+        .rename-cell { display: flex; gap: 6px; align-items: center; }
+        .rename-cell input[type="text"] { font-size: 12px; padding: 6px 8px; width: 110px; }
+        .rename-cell button, td .btn-ping { margin: 0; }
+        .empty-row td { color: var(--text-faint); text-align: center; }
+        .panel.drop-target { border-color: var(--amber); }
+
+        /* --- RUOLI --- */
+        .role-select { margin-top: 6px; font-size: 12px; padding: 5px 30px 5px 8px; width: auto; }
+
+        /* --- QR HTTP/HTTPS --- */
+        .qr-toggle { display: flex; gap: 6px; width: 100%; }
+        .qr-toggle button { flex: 1; margin: 0; font-size: 12px; padding: 7px 8px; background: var(--bg-3); border: 1px solid var(--border); color: var(--text-dim); }
+        .qr-toggle button.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+        .qr-note { font-size: 11px; color: var(--text-faint); line-height: 1.5; margin-top: 10px; text-align: left; }
+
+        /* --- CHIAMATE --- */
+        .field-label { display: block; font-size: 12px; color: var(--text-dim); margin: 12px 0 6px; }
+        .cd-status {
+            background: var(--bg-3); border: 1px solid var(--border-soft); border-radius: var(--radius-sm);
+            padding: 12px; font-size: 13px; color: var(--text-dim); line-height: 1.5;
+        }
+        .cd-status.active { border-color: rgba(255,176,32,0.5); color: #f0d9a8; }
+        .cd-status.late { border-color: rgba(214,59,59,0.6); color: #ff9b9b; }
+        .cd-status .cd-big { font-family: 'JetBrains Mono', monospace; font-size: 26px; font-weight: 700; color: var(--amber); display: block; }
+        .cd-status.late .cd-big { color: #ff6b6b; }
+        .btn-cd { background: #8a5a00; white-space: nowrap; }
+        .btn-interval { background: #3b4a8a; white-space: nowrap; }
+        .btn-cancel { background: transparent; border: 1px solid var(--border); color: var(--text-dim); width: 100%; margin-top: 10px; font-size: 12px; padding: 8px; }
+        .btn-cancel:hover { border-color: #d63b3b; color: #ff6b6b; }
+        .call-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .call-grid button { margin: 0; background: #2a3140; border: 1px solid var(--border); font-size: 13px; padding: 10px 8px; }
+        .call-grid button:hover { border-color: var(--amber); }
+        .call-grid button.wide { grid-column: 1 / -1; background: linear-gradient(180deg, #a86a00, #8a5200); border-color: transparent; }
+
+        /* --- REGISTRO SERATA --- */
+        .log-meta { font-size: 12px; color: var(--text-faint); margin-bottom: 10px; line-height: 1.5; }
+        .table-scroll { max-height: 230px; overflow: auto; border: 1px solid var(--border-soft); border-radius: var(--radius-sm); }
+        .dur-table { margin-top: 0; font-size: 13px; }
+        .dur-table th { position: sticky; top: 0; background: var(--bg-2); z-index: 1; }
+        .dur-table td, .dur-table th { padding: 7px 8px; }
+        .dur-table td.num { font-family: 'JetBrains Mono', monospace; text-align: right; white-space: nowrap; }
+        .dur-table th.num { text-align: right; }
+        .dur-table .ongoing td:first-child::before { content: '● '; color: var(--accent); }
+        .dur-table tfoot td { font-weight: 700; border-top: 1px solid var(--border); color: #fff; }
+        .delta-plus { color: #ffb020; }
+        .delta-minus { color: var(--accent); }
+        .muted { color: var(--text-faint); }
+        .log-list {
+            max-height: 220px; overflow: auto; font-size: 12px;
+            border: 1px solid var(--border-soft); border-radius: var(--radius-sm); background: rgba(0,0,0,0.15);
+        }
+        .log-item { display: grid; grid-template-columns: 62px 92px 1fr; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--border-soft); align-items: baseline; }
+        .log-item:last-child { border-bottom: none; }
+        .log-item .lt { font-family: 'JetBrains Mono', monospace; color: var(--text-faint); }
+        .log-item .ltc { font-family: 'JetBrains Mono', monospace; color: var(--text-dim); }
+        .log-item .ltx { color: var(--text); overflow-wrap: anywhere; }
+        .log-item .badge { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; padding: 1px 6px; border-radius: 4px; margin-right: 6px; background: var(--bg-3); color: var(--text-dim); }
+        .badge.t-scene { background: rgba(0,229,192,0.15); color: var(--accent); }
+        .badge.t-call, .badge.t-countdown { background: rgba(255,176,32,0.15); color: var(--amber); }
+        .badge.t-start { background: rgba(31,157,85,0.2); color: #4ade80; }
+        .badge.t-stop, .badge.t-reset { background: rgba(214,59,59,0.2); color: #ff8a8a; }
+        .badge.t-note { background: rgba(138,55,184,0.25); color: #d39cf5; }
+        .badge.t-message { background: rgba(27,111,214,0.22); color: #7cb4ff; }
+        .log-empty { padding: 14px; text-align: center; color: var(--text-faint); }
+        .log-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+        .log-actions button { margin: 0; font-size: 12px; padding: 8px 12px; background: #39414f; }
+        .log-actions select { flex: 1; min-width: 140px; font-size: 12px; padding: 7px 30px 7px 8px; }
+        .btn-replica { background: linear-gradient(135deg, #8a37b8, #6a1f9a) !important; }
+        .btn-note { background: #6a1f9a; white-space: nowrap; }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation: none !important; transition: none !important; }
+        }
+        @media (max-width: 640px) {
+            .panel, .panel[data-panel-id="messaggi"] { flex: 1 1 100%; }
+            .network-panel { max-width: none; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="conn-status"><span class="dot"></span><span class="label">Connessione...</span></div>
+
+    <h1>Regia Timecode Master</h1>
+    <div id="timecode" class="stopped">00:00:00:00</div>
+
+    <div class="tod-display">
+        <span>TOD (sincronizzato): </span><span id="local-timecode">00:00:00:00</span>
+    </div>
+
+    <div class="layout-toolbar">
+        <button onclick="resetLayout()">↺ Ripristina layout</button>
+        <button onclick="saveLayoutNow()">💾 Salva layout</button>
+        <span class="layout-hint">Trascina ⠿ su un altro pannello per scambiarli · angolo in basso a destra per ridimensionare</span>
+    </div>
+
+    <div class="main-container">
+
+        <!-- Pannello 1: Controlli Timecode & Audio LTC -->
+        <div class="panel" data-panel-id="timecode">
+            <div class="panel-head">
+                <h3>Controlli Timecode</h3>
+                <span class="panel-drag" title="Trascina per spostare">⠿⠿</span>
+            </div>
+            <button class="btn-ciak" onclick="triggerCiak()">🎬 Genera Ciak su Client</button>
+            <div class="row">
+                <label for="fps-select" style="white-space:nowrap;">FPS Rate:</label>
+                <select id="fps-select" onchange="changeFps()">
+                    <option value="24">24 (Cinema)</option>
+                    <option value="25" selected>25 (PAL)</option>
+                    <option value="30">30 (NTSC non-drop)</option>
+                    <option value="60">60 (HFR – LTC a 30)</option>
+                </select>
+            </div>
+            <div class="transport">
+                <button class="btn-start" onclick="socket.emit('start')">▶ START</button>
+                <button class="btn-stop" onclick="socket.emit('stop')">⏸ STOP</button>
+                <button class="btn-reset" onclick="confirmReset()">🔄 RESET</button>
+            </div>
+            <div class="row goto-row">
+                <input type="text" id="goto-input" placeholder="HH:MM:SS:FF" autocomplete="off">
+                <button class="btn-goto" onclick="gotoTimecode()">⤵ Vai</button>
+            </div>
+            <div class="hint">
+                Scorciatoie: <kbd>Spazio</kbd> start/stop · <kbd>←</kbd><kbd>→</kbd> scena · <kbd>C</kbd> ciak · <kbd>M</kbd> messaggio
+            </div>
+
+            <hr>
+
+            <h3>Uscita Audio LTC</h3>
+            <label for="audio-output-select" style="font-size:12px; color:#aaa;">Uscita Audio:</label>
+            <select id="audio-output-select" onchange="setAudioOutput()"></select>
+
+            <div class="gain-container">
+                <label for="ltc-volume" style="font-size:12px; color:#aaa; min-width:80px;">Livello:</label>
+                <input type="range" id="ltc-volume" min="0" max="1" step="0.01" value="0.25" oninput="updateLtcVolume(this.value)">
+                <span id="gain-db" class="gain-val">-12 dB</span>
+            </div>
+
+            <button id="btn-toggle-ltc" class="btn-ltc" onclick="toggleLtcAudio()">🔊 ATTIVA AUDIO LTC</button>
+            <div class="hint" id="ltc-info"></div>
+
+            <div class="safety-box">
+                <div class="safety-title">⚠️ AVVISO SICUREZZA</div>
+                🚫 Spegnere la Phantom Power (+48V) sul cavo XLR audio.<br>
+                🎚️ Livello ideale tra -12 dB e -18 dB.
+            </div>
+        </div>
+
+        <!-- Pannello Scaletta CSV & Wheel Picker -->
+        <div class="panel" data-panel-id="setlist">
+            <div class="panel-head">
+                <h3>📋 Scaletta &amp; Scene (CSV)</h3>
+                <span class="panel-drag" title="Trascina per spostare">⠿⠿</span>
+            </div>
+
+            <input type="file" id="csv-file-input" accept=".csv,.txt,text/csv" style="display: none;" onchange="handleCsvFile(event)">
+            <button class="btn-upload" onclick="document.getElementById('csv-file-input').click()">📁 Carica File CSV Scaletta</button>
+            <div class="csv-status" id="csv-status"></div>
+
+            <div class="picker-wrapper">
+                <div class="picker-selection-highlight"></div>
+                <div class="picker-list" id="picker-list-master">
+                    <div class="picker-item active"><span class="item-nome">Nessuna scaletta caricata</span></div>
+                </div>
+            </div>
+
+            <div class="row">
+                <button class="btn-prev" onclick="prevScene()">⏮ Scena Prec.</button>
+                <button class="btn-next" onclick="nextScene()">Scena Succ. ⏭</button>
+            </div>
+            <div class="hint">CSV con intestazioni: <b>Scena</b>, <b>Nome</b>, <b>Note</b> (separatore <code>;</code> o <code>,</code>).</div>
+        </div>
+
+        <!-- Pannello 3: Messaggi e Dispositivi -->
+        <div class="panel" data-panel-id="messaggi">
+            <div class="panel-head">
+                <h3>Messaggi &amp; Dispositivi</h3>
+                <span class="panel-drag" title="Trascina per spostare">⠿⠿</span>
+            </div>
+            <select id="message-target">
+                <option value="all">A Tutti i Dispositivi (Broadcast)</option>
+            </select>
+            <input type="text" id="message-input" placeholder="Es: Pausa 5 minuti!" maxlength="300" style="margin-top: 8px;">
+            <button class="btn-send" onclick="sendMessage()">✉️ INVIA MESSAGGIO</button>
+
+            <hr>
+
+            <h3>Dispositivi Monitor Connessi (<span id="client-count">0</span>)</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Dispositivo &amp; Ruolo</th>
+                        <th>Rinomina</th>
+                        <th>Azioni</th>
+                    </tr>
+                </thead>
+                <tbody id="clients-list">
+                    <tr class="empty-row"><td colspan="3">Nessun monitor collegato</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Pannello: Chiamate & Countdown -->
+        <div class="panel" data-panel-id="chiamate">
+            <div class="panel-head">
+                <h3>🔔 Chiamate &amp; Countdown</h3>
+                <span class="panel-drag" title="Trascina per spostare">⠿⠿</span>
+            </div>
+            <div class="cd-status" id="cd-status">Nessun countdown attivo</div>
+
+            <label class="field-label" for="show-time">Inizio spettacolo alle</label>
+            <div class="row">
+                <input type="time" id="show-time" value="21:00">
+                <button class="btn-cd" onclick="setShowCountdown()">⏰ Imposta</button>
+            </div>
+
+            <label class="field-label" for="interval-min">Intervallo</label>
+            <div class="row">
+                <select id="interval-min">
+                    <option value="10">10 minuti</option>
+                    <option value="15" selected>15 minuti</option>
+                    <option value="20">20 minuti</option>
+                    <option value="25">25 minuti</option>
+                    <option value="30">30 minuti</option>
+                </select>
+                <button class="btn-interval" onclick="startInterval()">☕ Avvia intervallo</button>
+            </div>
+            <button class="btn-cancel" id="btn-cancel-cd" onclick="cancelCountdown()">✕ Annulla countdown</button>
+
+            <hr>
+            <h3>Chiamate manuali</h3>
+            <div class="call-grid" id="call-grid">
+                <button onclick="sendCall(this.textContent)">Mezz'ora</button>
+                <button onclick="sendCall(this.textContent)">Un quarto d'ora</button>
+                <button onclick="sendCall(this.textContent)">Cinque minuti</button>
+                <button onclick="sendCall(this.textContent)">Fine intervallo: ai posti!</button>
+                <button class="wide" onclick="sendCall(this.textContent)">Chi è di scena: ai posti!</button>
+            </div>
+            <div class="hint">
+                Chiamate automatiche a 30, 15, 5 e 1 minuto dall'inizio (5 e 1 per l'intervallo).
+                Compaiono a tutto schermo su tutti i monitor, con un segnale acustico.
+                Lo <kbd>START</kbd> del timecode chiude il countdown.
+            </div>
+        </div>
+
+        <!-- Pannello: Registro serata -->
+        <div class="panel" data-panel-id="registro">
+            <div class="panel-head">
+                <h3>🗒️ Registro Serata</h3>
+                <span class="panel-drag" title="Trascina per spostare">⠿⠿</span>
+            </div>
+            <div class="log-meta" id="log-meta">—</div>
+
+            <div class="row">
+                <input type="text" id="log-note" placeholder="Nota (es. pubblico in ritardo, sipario lento...)" maxlength="300">
+                <button class="btn-note" onclick="addLogNote()">＋ Nota</button>
+            </div>
+
+            <h3 style="margin-top:16px;">Durata scene</h3>
+            <div class="table-scroll">
+                <table class="dur-table">
+                    <thead><tr><th>Scena</th><th class="num">Durata</th><th class="num">Prec.</th><th class="num">Δ</th></tr></thead>
+                    <tbody id="dur-body"></tbody>
+                    <tfoot id="dur-foot"></tfoot>
+                </table>
+            </div>
+
+            <h3 style="margin-top:16px;">Eventi</h3>
+            <div class="log-list" id="log-list"><div class="log-empty">Nessun evento</div></div>
+
+            <div class="log-actions">
+                <button onclick="downloadLog()">⬇ CSV replica attuale</button>
+                <select id="archive-select"><option value="">Repliche archiviate…</option></select>
+                <button onclick="downloadArchived()" title="Scarica la replica selezionata">⬇</button>
+            </div>
+            <div class="log-actions">
+                <button class="btn-replica" onclick="newReplica()">🆕 Nuova replica (archivia questa)</button>
+            </div>
+        </div>
+
+        <!-- Pannello 4: QR Code -->
+        <div class="panel network-panel" data-panel-id="connetti">
+            <div class="panel-head">
+                <h3>Connetti Client</h3>
+                <span class="panel-drag" title="Trascina per spostare">⠿⠿</span>
+            </div>
+            <div class="qr-toggle" id="qr-toggle">
+                <button data-mode="https" onclick="setQrMode('https')">🔒 HTTPS</button>
+                <button data-mode="http" onclick="setQrMode('http')">HTTP</button>
+            </div>
+            <img id="qr-image" alt="Generazione QR...">
+            <div class="link-box" id="client-url-text">http://...</div>
+            <div class="qr-note" id="qr-note"></div>
+        </div>
+
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="/js/tc-common.js"></script>
+    <script src="/js/log-utils.js"></script>
+    <script>
+        const socket = io({ auth: { role: 'master', deviceId: TC.getDeviceId() } });
+        let state = { isRunning: false, startTime: 0, accumulatedTime: 0, fps: 25, setlist: [], currentSceneIndex: 0 };
+        let isAuthorized = false;
+
+        TC.startAutoSync(socket);
+
+        // ============================================================
+        //  CONNESSIONE & AUTENTICAZIONE REGIA
+        // ============================================================
+        const PIN_KEY = 'tc_master_pin';
+
+        function joinAsMaster() {
+            let pin = '';
+            try { pin = localStorage.getItem(PIN_KEY) || ''; } catch (e) {}
+            socket.emit('join', { role: 'master', pin }, (res) => {
+                if (res && res.ok) { isAuthorized = true; updateConnStatus(); return; }
+                isAuthorized = false;
+                updateConnStatus();
+                const p = prompt(`🔐 PIN della regia${res && res.error ? ' (' + res.error + ')' : ''}:`);
+                if (p !== null) {
+                    try { localStorage.setItem(PIN_KEY, p.trim()); } catch (e) {}
+                    joinAsMaster();
+                }
+            });
+        }
+
+        socket.on('connect', joinAsMaster); // anche dopo ogni riconnessione
+        socket.on('disconnect', () => { isAuthorized = false; updateConnStatus(); });
+
+        function updateConnStatus() {
+            const el = document.getElementById('conn-status');
+            const online = socket.connected && isAuthorized;
+            el.classList.toggle('online', online);
+            let label;
+            if (!socket.connected) label = 'Server non raggiungibile';
+            else if (!isAuthorized) label = 'Non autorizzato';
+            else label = TC.rtt !== null ? `Online · ${TC.rtt} ms` : 'Online';
+            el.querySelector('.label').textContent = label;
+        }
+        setInterval(updateConnStatus, 2000);
+
+        // ============================================================
+        //  CONFIG & QR (HTTP / HTTPS)
+        // ============================================================
+        const ROLE_LABELS = { generale: 'Generale', palco: 'Palco', quinte: 'Quinte', camerini: 'Camerini', luci: 'Luci', audio: 'Audio' };
+        let serverConfig = {};
+        let qrMode = null;
+
+        socket.on('config', (cfg) => {
+            serverConfig = cfg || {};
+            if (!qrMode) qrMode = serverConfig.httpsUrl ? 'https' : 'http';
+            renderQr();
+        });
+
+        function setQrMode(mode) { qrMode = mode; renderQr(); }
+
+        function renderQr() {
+            const hasHttps = !!serverConfig.httpsUrl;
+            if (!hasHttps) qrMode = 'http';
+            document.getElementById('qr-toggle').style.display = hasHttps ? 'flex' : 'none';
+            document.querySelectorAll('#qr-toggle button').forEach(b => b.classList.toggle('active', b.dataset.mode === qrMode));
+
+            const url = qrMode === 'https' ? serverConfig.httpsUrl : serverConfig.clientUrl;
+            const qr = qrMode === 'https' ? serverConfig.httpsQrCodeDataUrl : serverConfig.qrCodeDataUrl;
+            document.getElementById('client-url-text').textContent = url || '';
+            if (qr) document.getElementById('qr-image').src = qr;
+
+            const note = document.getElementById('qr-note');
+            if (qrMode === 'https') {
+                note.innerHTML = serverConfig.httpsCustomCert
+                    ? '🔒 Certificato personalizzato. Lo schermo dei monitor resta sempre acceso.'
+                    : '🔒 Tiene lo schermo dei monitor sempre acceso. Al primo accesso il telefono mostra un avviso di sicurezza (certificato locale): tocca <b>Avanzate → Procedi</b> / <b>Visita il sito</b>.';
+            } else {
+                note.textContent = 'Nessun avviso al primo accesso, ma lo schermo del telefono può spegnersi da solo.';
+            }
+            note.innerHTML += '<br>Vista diretta per ruolo: aggiungi <code>/?ruolo=camerini</code> (palco, quinte, luci, audio).';
+        }
+
+        socket.on('sync', (newState) => {
+            state = newState;
+            document.getElementById('fps-select').value = String(state.fps);
+            updateLtcInfo();
+            renderWheelPicker();
+            scrollToActiveScene();
+            renderCountdownStatus();
+        });
+
+        // ============================================================
+        //  DISPOSITIVI
+        // ============================================================
+        socket.on('update_clients', (clientsList) => {
+            document.getElementById('client-count').textContent = clientsList.length;
+            const tbody = document.getElementById('clients-list');
+            const targetSelect = document.getElementById('message-target');
+
+            // Conserva testo digitato e destinatario selezionato durante l'aggiornamento
+            const typed = {};
+            tbody.querySelectorAll('input[data-client-id]').forEach(inp => { if (inp.value) typed[inp.dataset.clientId] = inp.value; });
+            const focusedId = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.clientId : null;
+            const prevTarget = targetSelect.value;
+
+            tbody.innerHTML = '';
+            targetSelect.innerHTML = '<option value="all">A Tutti i Dispositivi (Broadcast)</option>';
+
+            // Gruppi per ruolo (con il numero di monitor collegati)
+            const groups = document.createElement('optgroup');
+            groups.label = 'Gruppi';
+            Object.entries(ROLE_LABELS).forEach(([role, label]) => {
+                const n = clientsList.filter(c => c.role === role).length;
+                const opt = document.createElement('option');
+                opt.value = 'role:' + role;
+                opt.textContent = `Gruppo: ${label} (${n})`;
+                groups.appendChild(opt);
+            });
+            targetSelect.appendChild(groups);
+            const singles = document.createElement('optgroup');
+            singles.label = 'Singoli dispositivi';
+            targetSelect.appendChild(singles);
+
+            if (clientsList.length === 0) {
+                tbody.innerHTML = '<tr class="empty-row"><td colspan="3">Nessun monitor collegato</td></tr>';
+                if ([...targetSelect.options].some(o => o.value === prevTarget)) targetSelect.value = prevTarget;
+                return;
+            }
+
+            clientsList.forEach(client => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td><div class="client-name"></div><div class="client-ip"></div>
+                        <select class="role-select" title="Ruolo / vista del monitor"></select></td>
+                    <td><div class="rename-cell">
+                        <input type="text" placeholder="Nuovo nome..." maxlength="40">
+                        <button class="btn-save">Salva</button>
+                    </div></td>
+                    <td><button class="btn-ping">⚡ PING</button></td>`;
+                tr.querySelector('.client-name').textContent = client.name;
+                tr.querySelector('.client-ip').textContent = client.ip;
+
+                const input = tr.querySelector('input');
+                input.dataset.clientId = client.id;
+                input.value = typed[client.id] || '';
+                const save = () => {
+                    const newName = input.value.trim();
+                    if (newName) socket.emit('rename_client', { id: client.id, newName });
+                };
+                input.addEventListener('keydown', e => { if (e.key === 'Enter') save(); });
+                tr.querySelector('.btn-save').addEventListener('click', save);
+                tr.querySelector('.btn-ping').addEventListener('click', () => socket.emit('ping_client', client.id));
+
+                const roleSel = tr.querySelector('.role-select');
+                Object.entries(ROLE_LABELS).forEach(([role, label]) => {
+                    const o = document.createElement('option');
+                    o.value = role; o.textContent = label;
+                    roleSel.appendChild(o);
+                });
+                roleSel.value = client.role || 'generale';
+                roleSel.addEventListener('change', () => socket.emit('set_role', { id: client.id, role: roleSel.value }));
+                tbody.appendChild(tr);
+                if (focusedId === client.id) input.focus();
+
+                const option = document.createElement('option');
+                option.value = client.id;
+                option.textContent = `${client.name} (${ROLE_LABELS[client.role] || client.role})`;
+                singles.appendChild(option);
+            });
+
+            if ([...targetSelect.options].some(o => o.value === prevTarget)) targetSelect.value = prevTarget;
+        });
+
+        // ============================================================
+        //  SCALETTA & PARSER CSV
+        // ============================================================
+        function setCsvStatus(msg, isErr = false) {
+            const el = document.getElementById('csv-status');
+            el.textContent = msg;
+            el.classList.toggle('err', isErr);
+        }
+
+        function handleCsvFile(e) {
+            const input = e.target;
+            const file = input.files[0];
+            input.value = ''; // permette di ricaricare lo stesso file
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (evt) => {
+                const text = decodeText(evt.target.result);
+                const parsedData = parseCsvText(text);
+                if (parsedData.length === 0) {
+                    setCsvStatus('❌ Impossibile leggere il file CSV o nessuna riga valida.', true);
+                    return;
+                }
+                if (state.setlist && state.setlist.length > 0 &&
+                    !confirm(`Sostituire la scaletta attuale (${state.setlist.length} scene) con "${file.name}" (${parsedData.length} scene)?\nLa scena attiva tornerà alla prima.`)) {
+                    return;
+                }
+                socket.emit('upload_setlist', parsedData);
+                setCsvStatus(`✓ ${parsedData.length} scene caricate da ${file.name}`);
+            };
+            reader.onerror = () => setCsvStatus('❌ Errore di lettura del file.', true);
+            reader.readAsArrayBuffer(file);
+        }
+
+        // UTF-8, con ripiego su Windows-1252 (CSV salvati da Excel in italiano)
+        function decodeText(buffer) {
+            try { return new TextDecoder('utf-8', { fatal: true }).decode(buffer); }
+            catch (e) { return new TextDecoder('windows-1252').decode(buffer); }
+        }
+
+        function detectDelimiter(line) {
+            const counts = { ';': 0, ',': 0, '\t': 0 };
+            let q = false;
+            for (const c of line) {
+                if (c === '"') q = !q;
+                else if (!q && c in counts) counts[c]++;
+            }
+            const [best, n] = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+            return n > 0 ? best : ',';
+        }
+
+        // Parser CSV completo: campi tra virgolette, "" come virgoletta, a capo dentro i campi
+        function parseCsvRows(text, delim) {
+            const rows = [];
+            let row = [], field = '', inQuotes = false;
+            for (let i = 0; i < text.length; i++) {
+                const c = text[i];
+                if (inQuotes) {
+                    if (c === '"') {
+                        if (text[i + 1] === '"') { field += '"'; i++; }
+                        else inQuotes = false;
+                    } else field += c;
+                } else if (c === '"' && field.trim() === '') {
+                    inQuotes = true; field = '';
+                } else if (c === delim) {
+                    row.push(field); field = '';
+                } else if (c === '\n') {
+                    row.push(field); rows.push(row); row = []; field = '';
+                } else if (c !== '\r') {
+                    field += c;
+                }
+            }
+            row.push(field); rows.push(row);
+            return rows.map(r => r.map(f => f.trim())).filter(r => r.some(f => f !== ''));
+        }
+
+        function normalizeHeader(h) {
+            return h.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+        }
+
+        function parseCsvText(text) {
+            text = text.replace(/^﻿/, '');
+            const firstLine = text.split(/\r?\n/).find(l => l.trim() !== '') || '';
+            const rows = parseCsvRows(text, detectDelimiter(firstLine));
+            if (rows.length === 0) return [];
+
+            const headers = rows[0].map(normalizeHeader);
+            const find = (re, exclude = -1) => headers.findIndex((h, i) => i !== exclude && re.test(h));
+
+            let idxNome = find(/nome|titolo|title|name/);
+            let idxScena = find(/scena|scene|^n[°.]?$|^#$|^num|numero|^cue$/, idxNome);
+            let idxNote = find(/note|descr|comment/);
+
+            let dataRows = rows.slice(1);
+            if (idxNome === -1 && idxScena === -1 && idxNote === -1) {
+                // Nessuna intestazione riconosciuta: il file non ha header
+                dataRows = rows;
+                const cols = Math.max(...rows.map(r => r.length));
+                if (cols >= 3) { idxScena = 0; idxNome = 1; idxNote = 2; }
+                else { idxNome = 0; idxNote = cols >= 2 ? 1 : -1; }
+            } else if (idxNome === -1) {
+                // C'è solo "scena": usala anche come nome
+                idxNome = idxScena;
+            }
+
+            return dataRows.map((row, i) => ({
+                id: i,
+                scena: idxScena !== -1 && idxScena !== idxNome ? (row[idxScena] || '') : '',
+                nomeScena: (idxNome !== -1 && row[idxNome]) || `Scena ${i + 1}`,
+                note: idxNote !== -1 ? (row[idxNote] || '') : ''
+            }));
+        }
+
+        // ============================================================
+        //  WHEEL PICKER
+        // ============================================================
+        let renderedSetlistKey = null;
+
+        function renderWheelPicker() {
+            const listEl = document.getElementById('picker-list-master');
+            const key = JSON.stringify(state.setlist || []);
+
+            // Ricostruisce solo se la scaletta cambia (non ad ogni start/stop)
+            if (key !== renderedSetlistKey) {
+                renderedSetlistKey = key;
+                if (!state.setlist || state.setlist.length === 0) {
+                    listEl.innerHTML = '<div class="picker-item active"><span class="item-nome">Nessuna scaletta caricata</span></div>';
+                    return;
+                }
+                listEl.innerHTML = state.setlist.map((item, index) => `
+                    <div class="picker-item" data-index="${index}">
+                        <span class="item-scena">SCENA ${TC.escapeHtml(item.scena || index + 1)}</span>
+                        <span class="item-nome">${TC.escapeHtml(item.nomeScena)}</span>
+                        ${item.note ? `<span class="item-note">${TC.escapeHtml(item.note)}</span>` : ''}
+                    </div>`).join('');
+            }
+            highlightWheelItem(state.currentSceneIndex);
+        }
+
+        function highlightWheelItem(index) {
+            document.querySelectorAll('#picker-list-master .picker-item').forEach((el, i) => {
+                el.classList.toggle('active', i === index);
+            });
+        }
+
+        function getWheelItemHeight() {
+            const item = document.querySelector('#picker-list-master .picker-item');
+            return item ? item.offsetHeight : 60;
+        }
+
+        // Scroll programmatico: lo ignoriamo nel listener finché non arriva a destinazione,
+        // così non rimanda al server scene intermedie (bug "eco" con salti lunghi).
+        let programmaticTarget = null;
+        let programmaticTimer = null;
+        let wheelScrollTimer = null;
+
+        function scrollToActiveScene() {
+            const listEl = document.getElementById('picker-list-master');
+            if (!state.setlist || state.setlist.length === 0) return;
+            const target = state.currentSceneIndex * getWheelItemHeight();
+            if (Math.abs(listEl.scrollTop - target) < 2) return;
+            clearTimeout(wheelScrollTimer);
+            programmaticTarget = target;
+            clearTimeout(programmaticTimer);
+            programmaticTimer = setTimeout(() => { programmaticTarget = null; }, 1500);
+            listEl.scrollTo({ top: target, behavior: 'smooth' });
+        }
+
+        (function initMasterWheel() {
+            const listEl = document.getElementById('picker-list-master');
+
+            listEl.addEventListener('click', (e) => {
+                const item = e.target.closest('.picker-item[data-index]');
+                if (item) selectScene(Number(item.dataset.index));
+            });
+
+            listEl.addEventListener('scroll', () => {
+                if (!state.setlist || state.setlist.length === 0) return;
+
+                if (programmaticTarget !== null) {
+                    if (Math.abs(listEl.scrollTop - programmaticTarget) < 2) {
+                        programmaticTarget = null;
+                        clearTimeout(programmaticTimer);
+                    }
+                    return;
+                }
+
+                const idx = Math.round(listEl.scrollTop / getWheelItemHeight());
+                const clamped = Math.max(0, Math.min(state.setlist.length - 1, idx));
+                highlightWheelItem(clamped); // feedback visivo immediato
+
+                // Debounce: quando lo scroll si ferma, invia la scena al server
+                clearTimeout(wheelScrollTimer);
+                wheelScrollTimer = setTimeout(() => {
+                    if (clamped !== state.currentSceneIndex) socket.emit('change_scene', clamped);
+                }, 150);
+            }, { passive: true });
+        })();
+
+        function selectScene(index) { socket.emit('change_scene', index); }
+
+        function nextScene() {
+            if (state.setlist && state.currentSceneIndex < state.setlist.length - 1) selectScene(state.currentSceneIndex + 1);
+        }
+
+        function prevScene() {
+            if (state.setlist && state.currentSceneIndex > 0) selectScene(state.currentSceneIndex - 1);
+        }
+
+        // ============================================================
+        //  AUDIO LTC ENGINE (SMPTE 12M)
+        // ============================================================
+        const LTC_BUFFER = 2048;
+        let audioCtx = null;
+        let ltcGainNode = null;
+        let scriptNode = null;
+        let isLtcActive = false;
+
+        // L'LTC non esiste a 60 fps: si usa 30 (pratica standard per i progetti 60p)
+        function ltcFps() { return state.fps === 60 ? 30 : state.fps; }
+
+        function updateLtcInfo() {
+            const el = document.getElementById('ltc-info');
+            const sinkOk = typeof AudioContext !== 'undefined' && 'setSinkId' in AudioContext.prototype;
+            let txt = `LTC a ${ltcFps()} fps` + (state.fps === 60 ? ' (60 fps non esiste in LTC)' : '') + '.';
+            if (!sinkOk) txt += ' Questo browser non permette di scegliere l\'uscita: usa Chrome/Edge, oppure imposta l\'uscita di sistema.';
+            el.textContent = txt;
+        }
+
+        async function initAudioDevices() {
+            const select = document.getElementById('audio-output-select');
+            if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+                select.innerHTML = '<option value="">Uscita predefinita di sistema</option>';
+                return;
+            }
+            try {
+                let devices = await navigator.mediaDevices.enumerateDevices();
+                let outputs = devices.filter(d => d.kind === 'audiooutput');
+
+                // I nomi dei dispositivi sono visibili solo dopo un permesso audio:
+                // lo chiediamo e chiudiamo subito il microfono (prima restava acceso).
+                if (outputs.length && outputs.every(d => !d.label) && navigator.mediaDevices.getUserMedia) {
+                    try {
+                        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                        stream.getTracks().forEach(t => t.stop());
+                        devices = await navigator.mediaDevices.enumerateDevices();
+                        outputs = devices.filter(d => d.kind === 'audiooutput');
+                    } catch (e) {}
+                }
+
+                const prev = select.value;
+                select.innerHTML = '';
+                if (outputs.length === 0) {
+                    select.innerHTML = '<option value="">Uscita predefinita di sistema</option>';
+                    return;
+                }
+                outputs.forEach((device, idx) => {
+                    const opt = document.createElement('option');
+                    opt.value = device.deviceId;
+                    opt.textContent = device.label || `Uscita Audio ${idx + 1}`;
+                    select.appendChild(opt);
+                });
+                if ([...select.options].some(o => o.value === prev)) select.value = prev;
+            } catch (err) {
+                console.warn('Impossibile elencare audio devices:', err);
+            }
+        }
+        initAudioDevices();
+        if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+            navigator.mediaDevices.addEventListener('devicechange', initAudioDevices);
+        }
+        updateLtcInfo();
+
+        async function setAudioOutput() {
+            if (!audioCtx || typeof audioCtx.setSinkId !== 'function') return;
+            const deviceId = document.getElementById('audio-output-select').value;
+            try { await audioCtx.setSinkId(deviceId === 'default' ? '' : deviceId); }
+            catch (e) { console.warn('setSinkId fallito:', e); }
+        }
+
+        function initLtcEngine() {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000 });
+            ltcGainNode = audioCtx.createGain();
+            updateLtcVolume(document.getElementById('ltc-volume').value);
+
+            scriptNode = audioCtx.createScriptProcessor(LTC_BUFFER, 0, 1);
+
+            // Stato del modulatore bi-phase mark
+            let level = 1;          // livello d'uscita (+1 / -1)
+            let bitPos = 0;         // posizione frazionaria dentro il bit [0,1)
+            let bitIdx = 80;        // 80 = serve un nuovo frame
+            let midDone = false;
+            let bits = null;
+            let frameCounter = null;
+
+            scriptNode.onaudioprocess = (e) => {
+                const out = e.outputBuffer.getChannelData(0);
+                if (!isLtcActive) { out.fill(0); bitIdx = 80; bitPos = 0; frameCounter = null; return; }
+
+                const sr = audioCtx.sampleRate;
+                const fps = ltcFps();
+                const inc = (fps * 80) / sr; // bit per campione (accumulo frazionario: nessuna deriva)
+
+                // Compensa la latenza: questo buffer suonerà tra ~LTC_BUFFER campioni + latenza d'uscita
+                const latencyMs = (LTC_BUFFER / sr + (audioCtx.outputLatency || audioCtx.baseLatency || 0)) * 1000;
+                const baseMs = TC.elapsedMs(state) + (state.isRunning ? latencyMs : 0);
+
+                for (let i = 0; i < out.length; i++) {
+                    if (bitIdx >= 80) {
+                        const tMs = baseMs + (state.isRunning ? (i * 1000) / sr : 0);
+                        const expected = Math.floor((tMs * fps) / 1000 + 1e-6);
+                        // Conta i frame in modo continuo; si riallinea solo se la differenza è reale
+                        if (frameCounter === null || !state.isRunning || Math.abs(expected - (frameCounter + 1)) > 2) {
+                            frameCounter = expected;
+                        } else {
+                            frameCounter++;
+                        }
+                        bits = generateLtcBits(frameCounter, fps);
+                        bitIdx = 0;
+                        midDone = false;
+                    }
+
+                    out[i] = level;
+                    bitPos += inc;
+                    // Bit "1": transizione extra a metà bit
+                    if (!midDone && bitPos >= 0.5) {
+                        midDone = true;
+                        if (bits[bitIdx] === 1) level = -level;
+                    }
+                    // Transizione obbligatoria a ogni confine di bit
+                    if (bitPos >= 1) {
+                        bitPos -= 1;
+                        level = -level;
+                        midDone = false;
+                        bitIdx++;
+                    }
+                }
+            };
+
+            scriptNode.connect(ltcGainNode);
+            ltcGainNode.connect(audioCtx.destination);
+            setAudioOutput();
+        }
+
+        // Costruisce la parola LTC da 80 bit (SMPTE 12M), LSB first
+        function generateLtcBits(totalFrames, fps) {
+            const ff = totalFrames % fps;
+            const totalSeconds = Math.floor(totalFrames / fps);
+            const ss = totalSeconds % 60;
+            const mm = Math.floor(totalSeconds / 60) % 60;
+            const hh = Math.floor(totalSeconds / 3600) % 24;
+
+            const bits = new Array(80).fill(0);
+            const put = (val, start, len) => { for (let k = 0; k < len; k++) bits[start + k] = (val >> k) & 1; };
+
+            put(ff % 10, 0, 4);  put(Math.floor(ff / 10), 8, 2);   // frame: unità 0-3, decine 8-9
+            put(ss % 10, 16, 4); put(Math.floor(ss / 10), 24, 3);  // secondi: 16-19, 24-26
+            put(mm % 10, 32, 4); put(Math.floor(mm / 10), 40, 3);  // minuti: 32-35, 40-42
+            put(hh % 10, 48, 4); put(Math.floor(hh / 10), 56, 2);  // ore: 48-51, 56-57
+
+            // Sync word 0011 1111 1111 1101
+            const sync = [0,0,1,1, 1,1,1,1, 1,1,1,1, 1,1,0,1];
+            for (let i = 0; i < 16; i++) bits[64 + i] = sync[i];
+
+            // Bit di correzione polarità: numero pari di zeri nella parola
+            const pcBit = fps === 25 ? 59 : 27;
+            const zeros = bits.reduce((n, b) => n + (b === 0 ? 1 : 0), 0);
+            if (zeros % 2 === 1) bits[pcBit] = 1;
+            return bits;
+        }
+
+        async function toggleLtcAudio() {
+            if (!audioCtx) initLtcEngine();
+            if (audioCtx.state === 'suspended') await audioCtx.resume();
+            isLtcActive = !isLtcActive;
+            const btn = document.getElementById('btn-toggle-ltc');
+            btn.classList.toggle('active', isLtcActive);
+            btn.textContent = isLtcActive ? '🔊 USCITA AUDIO LTC ATTIVA' : '🔊 ATTIVA AUDIO LTC';
+        }
+
+        function updateLtcVolume(val) {
+            val = parseFloat(val);
+            if (ltcGainNode) ltcGainNode.gain.setTargetAtTime(val, ltcGainNode.context.currentTime, 0.01);
+            const db = val > 0 ? Math.round(20 * Math.log10(val)) : -Infinity;
+            document.getElementById('gain-db').textContent = Number.isFinite(db) ? `${db} dB` : '-∞ dB';
+            const pct = val * 100;
+            document.getElementById('ltc-volume').style.background =
+                `linear-gradient(90deg, var(--accent) 0%, var(--accent) ${pct}%, var(--bg-3) ${pct}%)`;
+        }
+        updateLtcVolume(document.getElementById('ltc-volume').value);
+
+        // ============================================================
+        //  AZIONI
+        // ============================================================
+        function triggerCiak() { socket.emit('trigger_clapperboard'); }
+
+        function confirmReset() {
+            if (state.isRunning || state.accumulatedTime > 0) {
+                if (!confirm('Azzerare il timecode?')) return;
+            }
+            socket.emit('reset');
+        }
+
+        function gotoTimecode() {
+            const input = document.getElementById('goto-input');
+            const ms = TC.parseTc(input.value, state.fps);
+            if (ms === null) {
+                input.style.borderColor = '#d63b3b';
+                setTimeout(() => { input.style.borderColor = ''; }, 1200);
+                return;
+            }
+            socket.emit('set_time', ms);
+            input.value = '';
+        }
+        document.getElementById('goto-input').addEventListener('keydown', e => { if (e.key === 'Enter') gotoTimecode(); });
+
+        function sendMessage() {
+            const input = document.getElementById('message-input');
+            const message = input.value.trim();
+            const targetId = document.getElementById('message-target').value;
+            if (message === '') { input.focus(); return; }
+            socket.emit('send_message', { targetId, message });
+            input.value = '';
+        }
+        document.getElementById('message-input').addEventListener('keydown', e => { if (e.key === 'Enter') sendMessage(); });
+
+        function changeFps() { socket.emit('update_fps', document.getElementById('fps-select').value); }
+
+        // --- SCORCIATOIE DA TASTIERA ---
+        document.addEventListener('keydown', (e) => {
+            const t = e.target;
+            if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+            if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+            switch (e.key) {
+                case ' ':
+                    e.preventDefault();
+                    if (t && t.tagName === 'BUTTON') t.blur(); // evita il doppio click sul pulsante a fuoco
+                    if (!e.repeat) socket.emit(state.isRunning ? 'stop' : 'start');
+                    break;
+                case 'ArrowRight': case 'ArrowDown': case 'PageDown':
+                    e.preventDefault(); nextScene(); break;
+                case 'ArrowLeft': case 'ArrowUp': case 'PageUp':
+                    e.preventDefault(); prevScene(); break;
+                case 'c': case 'C':
+                    if (!e.repeat) triggerCiak(); break;
+                case 'm': case 'M':
+                    e.preventDefault(); document.getElementById('message-input').focus(); break;
+            }
+        });
+        document.addEventListener('keyup', (e) => {
+            if (e.key === ' ' && e.target && e.target.tagName === 'BUTTON') e.preventDefault();
+        });
+
+        // ============================================================
+        //  CHIAMATE & COUNTDOWN
+        // ============================================================
+        function setShowCountdown() {
+            const v = document.getElementById('show-time').value;
+            if (!/^\d{2}:\d{2}$/.test(v)) return;
+            socket.emit('set_countdown', { kind: 'show', time: v });
+        }
+
+        function startInterval() {
+            const minutes = Number(document.getElementById('interval-min').value);
+            if (state.countdown && !confirm('C\'è già un countdown attivo. Sostituirlo con l\'intervallo?')) return;
+            socket.emit('set_countdown', { kind: 'interval', minutes });
+        }
+
+        function cancelCountdown() {
+            if (state.countdown && confirm('Annullare il countdown? Le chiamate automatiche non verranno inviate.')) {
+                socket.emit('cancel_countdown');
+            }
+        }
+
+        function sendCall(text) {
+            text = String(text).trim();
+            if (text) socket.emit('send_call', text);
+        }
+
+        function fmtClock(ms) {
+            const d = new Date(ms);
+            return TC.pad(d.getHours()) + ':' + TC.pad(d.getMinutes());
+        }
+
+        function fmtRemaining(ms) {
+            const s = Math.ceil(Math.abs(ms) / 1000);
+            const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
+            return (h ? h + ':' + TC.pad(m) : TC.pad(m)) + ':' + TC.pad(ss);
+        }
+
+        let lastCdHtml = '';
+        function renderCountdownStatus() {
+            const el = document.getElementById('cd-status');
+            const cd = state.countdown;
+            document.getElementById('btn-cancel-cd').style.display = cd ? '' : 'none';
+            let html, cls = '';
+            if (!cd) {
+                html = 'Nessun countdown attivo';
+            } else {
+                const remaining = cd.target - TC.serverNow();
+                const what = cd.kind === 'show' ? `Inizio spettacolo alle ${fmtClock(cd.target)}` : `Ripresa dopo l'intervallo alle ${fmtClock(cd.target)}`;
+                const calls = ((serverConfig.calls || {})[cd.kind] || []).filter(c => !cd.fired.includes(c.min));
+                const next = calls.sort((a, b) => b.min - a.min)[0];
+                if (remaining > 0) {
+                    cls = 'active';
+                    html = `<span class="cd-big">− ${fmtRemaining(remaining)}</span>${TC.escapeHtml(what)}`;
+                } else {
+                    cls = 'late';
+                    html = `<span class="cd-big">+ ${fmtRemaining(remaining)}</span>${TC.escapeHtml(what)} · ${cd.kind === 'show' ? 'in ritardo' : 'intervallo finito'}`;
+                }
+                html += next
+                    ? `<br>Prossima chiamata: <b>${TC.escapeHtml(next.text)}</b> alle ${fmtClock(cd.target - next.min * 60000)}`
+                    : '<br>Tutte le chiamate automatiche sono state inviate.';
+            }
+            if (html + cls === lastCdHtml) return;
+            lastCdHtml = html + cls;
+            el.className = 'cd-status ' + cls;
+            el.innerHTML = html;
+        }
+        setInterval(renderCountdownStatus, 250);
+
+        // ============================================================
+        //  REGISTRO SERATA
+        // ============================================================
+        let logState = { log: { startedAt: Date.now(), entries: [] }, previous: null, archived: [] };
+        const TYPE_LABELS = {
+            start: 'Start', stop: 'Stop', reset: 'Reset', goto: 'Vai a', scene: 'Scena', message: 'Msg',
+            ciak: 'Ciak', call: 'Chiamata', countdown: 'Countdown', setlist: 'Scaletta', fps: 'FPS', note: 'Nota', replica: 'Replica'
+        };
+
+        socket.on('log_full', (data) => {
+            logState = data;
+            renderLogMeta();
+            renderLogList();
+            renderDurations();
+            renderArchives();
+        });
+
+        socket.on('log_entry', (entry) => {
+            logState.log.entries.push(entry);
+            renderLogMeta();
+            renderLogList();
+            renderDurations();
+        });
+
+        function fmtTime(ms) {
+            const d = new Date(ms);
+            return `${TC.pad(d.getHours())}:${TC.pad(d.getMinutes())}:${TC.pad(d.getSeconds())}`;
+        }
+
+        function renderLogMeta() {
+            const d = new Date(logState.log.startedAt);
+            const date = `${TC.pad(d.getDate())}/${TC.pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+            let txt = `Replica del ${date}, aperta alle ${fmtTime(logState.log.startedAt).slice(0, 5)} · ${logState.log.entries.length} eventi`;
+            if (logState.previous) {
+                const p = new Date(logState.previous.startedAt);
+                txt += ` · confronto con la replica del ${TC.pad(p.getDate())}/${TC.pad(p.getMonth() + 1)} ore ${TC.pad(p.getHours())}:${TC.pad(p.getMinutes())}`;
+            } else {
+                txt += ' · nessuna replica precedente per il confronto';
+            }
+            document.getElementById('log-meta').textContent = txt;
+        }
+
+        function renderLogList() {
+            const list = document.getElementById('log-list');
+            const entries = logState.log.entries;
+            if (!entries.length) { list.innerHTML = '<div class="log-empty">Nessun evento</div>'; return; }
+            const recent = entries.slice(-200).reverse(); // più recenti in alto
+            list.innerHTML = recent.map(e => `
+                <div class="log-item">
+                    <span class="lt">${fmtTime(e.t)}</span>
+                    <span class="ltc">${LogUtils.formatTcMs(e.tc, state.fps)}</span>
+                    <span class="ltx"><span class="badge t-${TC.escapeHtml(e.type)}">${TC.escapeHtml(TYPE_LABELS[e.type] || e.type)}</span>${TC.escapeHtml(e.text)}</span>
+                </div>`).join('');
+        }
+
+        let lastDurHtml = '';
+        function renderDurations() {
+            // A timecode fermo la scena non è "in corso": la durata si chiude allo STOP
+            const live = state.isRunning ? TC.elapsedMs(state) : undefined;
+            const rows = LogUtils.totalsByScene(LogUtils.computeSceneDurations(logState.log.entries, live));
+            const prevMap = new Map(((logState.previous && logState.previous.totals) || []).map(r => [r.index, r]));
+            let html = '', total = 0, prevTotal = 0, comparable = 0;
+
+            if (!rows.length) {
+                html = '<tr class="empty-row"><td colspan="4">Le durate compaiono dallo START del timecode</td></tr>';
+            }
+            for (const r of rows) {
+                total += r.durationMs;
+                const prev = prevMap.get(r.index);
+                let prevCell = '<span class="muted">—</span>', deltaCell = '<span class="muted">—</span>';
+                if (prev) {
+                    if (!r.ongoing) { prevTotal += prev.durationMs; comparable += r.durationMs; }
+                    prevCell = LogUtils.formatDuration(prev.durationMs);
+                    const d = r.durationMs - prev.durationMs;
+                    if (!r.ongoing) {
+                        const cls = d > 0 ? 'delta-plus' : 'delta-minus';
+                        deltaCell = `<span class="${cls}">${d > 0 ? '+' : ''}${LogUtils.formatDuration(d)}</span>`;
+                    } else {
+                        deltaCell = '<span class="muted">in corso</span>';
+                    }
+                }
+                html += `<tr class="${r.ongoing ? 'ongoing' : ''}">
+                    <td>${TC.escapeHtml(r.label)} – ${TC.escapeHtml(r.name)}</td>
+                    <td class="num">${LogUtils.formatDuration(r.durationMs)}</td>
+                    <td class="num">${prevCell}</td>
+                    <td class="num">${deltaCell}</td></tr>`;
+            }
+            let foot = '';
+            if (rows.length) {
+                const d = comparable - prevTotal;
+                foot = `<tr><td>Totale</td><td class="num">${LogUtils.formatDuration(total)}</td>
+                    <td class="num" title="Somma delle scene confrontabili (concluse)">${prevTotal ? LogUtils.formatDuration(prevTotal) : '—'}</td>
+                    <td class="num">${prevTotal ? `<span class="${d > 0 ? 'delta-plus' : 'delta-minus'}">${d > 0 ? '+' : ''}${LogUtils.formatDuration(d)}</span>` : '—'}</td></tr>`;
+            }
+            if (html + foot === lastDurHtml) return;
+            lastDurHtml = html + foot;
+            document.getElementById('dur-body').innerHTML = html;
+            document.getElementById('dur-foot').innerHTML = foot;
+        }
+        setInterval(renderDurations, 1000);
+
+        function renderArchives() {
+            const sel = document.getElementById('archive-select');
+            sel.innerHTML = '<option value="">Repliche archiviate…</option>';
+            (logState.archived || []).forEach(file => {
+                const m = /replica_(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})/.exec(file);
+                const opt = document.createElement('option');
+                opt.value = file;
+                opt.textContent = m ? `${m[3]}/${m[2]}/${m[1]} ore ${m[4]}:${m[5]}` : file;
+                sel.appendChild(opt);
+            });
+        }
+
+        function addLogNote() {
+            const input = document.getElementById('log-note');
+            const text = input.value.trim();
+            if (!text) { input.focus(); return; }
+            socket.emit('log_note', text);
+            input.value = '';
+        }
+        document.getElementById('log-note').addEventListener('keydown', e => { if (e.key === 'Enter') addLogNote(); });
+
+        function newReplica() {
+            if (!confirm('Archiviare il registro della replica attuale e aprirne uno nuovo?\nIl registro archiviato resta scaricabile e serve per il confronto delle durate.')) return;
+            socket.emit('new_replica');
+        }
+
+        async function fetchCsv(file) {
+            let pin = '';
+            try { pin = localStorage.getItem(PIN_KEY) || ''; } catch (e) {}
+            const url = '/api/log.csv' + (file ? '?file=' + encodeURIComponent(file) : '');
+            try {
+                const res = await fetch(url, { headers: { 'x-master-pin': pin } });
+                if (!res.ok) throw new Error(await res.text());
+                const blob = await res.blob();
+                const name = (/filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '') || [])[1] || 'registro.csv';
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = name;
+                document.body.appendChild(a);
+                a.click();
+                setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+            } catch (e) {
+                alert('Impossibile scaricare il registro: ' + e.message);
+            }
+        }
+        function downloadLog() { fetchCsv(''); }
+        function downloadArchived() {
+            const file = document.getElementById('archive-select').value;
+            if (file) fetchCsv(file);
+        }
+
+        // ============================================================
+        //  DISPLAY (un solo loop, DOM aggiornato solo quando cambia)
+        // ============================================================
+        const tcEl = document.getElementById('timecode');
+        const todEl = document.getElementById('local-timecode');
+        let lastTc = '', lastTod = '', lastMode = '';
+
+        function tick() {
+            const tc = TC.formatTc(TC.elapsedMs(state), state.fps);
+            if (tc !== lastTc) { tcEl.textContent = tc; lastTc = tc; }
+
+            const tod = TC.formatTod(state.fps);
+            if (tod !== lastTod) { todEl.textContent = tod; lastTod = tod; }
+
+            const mode = state.isRunning ? '' : (state.accumulatedTime > 0 ? 'paused' : 'stopped');
+            if (mode !== lastMode) {
+                tcEl.classList.remove('paused', 'stopped');
+                if (mode) tcEl.classList.add(mode);
+                lastMode = mode;
+                document.title = (state.isRunning ? '▶ ' : '⏸ ') + 'Regia Timecode';
+            }
+            requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+
+        // ============================================================
+        //  LAYOUT PERSONALIZZABILE: PANNELLI SPOSTABILI / RIDIMENSIONABILI
+        // ============================================================
+        const LAYOUT_KEY = 'regia_master_layout_v2';
+        const LAYOUT_MIN_W = 260;
+        const LAYOUT_MIN_H = 140;
+
+        function getPanels() {
+            return Array.from(document.querySelectorAll('.main-container .panel'));
+        }
+
+        // Pannelli nell'ordine in cui appaiono a schermo
+        function panelsInVisualOrder() {
+            return getPanels()
+                .map((p, domIdx) => ({ p, order: parseInt(p.style.order, 10) || 0, domIdx }))
+                .sort((a, b) => a.order - b.order || a.domIdx - b.domIdx)
+                .map(x => x.p);
+        }
+
+        function applyPanelSize(panel, w, h) {
+            if (typeof w === 'number') {
+                panel.style.flex = `0 0 ${w}px`;
+                panel.style.width = w + 'px';
+                panel.style.maxWidth = 'none';
+            }
+            if (typeof h === 'number' && h > 0) {
+                panel.style.height = h + 'px';
+                panel.style.overflow = 'auto';
+            }
+        }
+
+        function applyStoredLayout() {
+            let saved;
+            try { saved = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null'); }
+            catch (e) { saved = null; }
+            if (!saved || !saved.panels) return;
+
+            getPanels().forEach(panel => {
+                const cfg = saved.panels[panel.dataset.panelId];
+                if (!cfg) return;
+                applyPanelSize(panel, cfg.width, cfg.height);
+                if (typeof cfg.order === 'number') panel.style.order = cfg.order;
+            });
+        }
+
+        function saveLayoutNow(silent) {
+            const panels = {};
+            panelsInVisualOrder().forEach((panel, i) => {
+                panels[panel.dataset.panelId] = {
+                    // Salva solo le dimensioni impostate esplicitamente dall'utente:
+                    // un'altezza "congelata" taglierebbe contenuti che crescono (es. lista dispositivi)
+                    width: panel.style.width ? Math.round(parseFloat(panel.style.width)) : null,
+                    height: panel.style.height ? Math.round(parseFloat(panel.style.height)) : null,
+                    order: i
+                };
+            });
+            try { localStorage.setItem(LAYOUT_KEY, JSON.stringify({ panels })); } catch (e) {}
+            if (!silent) flashLayoutFeedback('Layout salvato ✓');
+        }
+
+        function resetLayout() {
+            try { localStorage.removeItem(LAYOUT_KEY); } catch (e) {}
+            getPanels().forEach(panel => {
+                ['flex', 'width', 'height', 'order', 'maxWidth', 'overflow'].forEach(k => { panel.style[k] = ''; });
+            });
+            flashLayoutFeedback('Layout ripristinato ↺');
+        }
+
+        function flashLayoutFeedback(msg) {
+            const hint = document.querySelector('.layout-hint');
+            if (!hint) return;
+            const original = hint.dataset.orig || hint.textContent;
+            hint.dataset.orig = original;
+            hint.textContent = msg;
+            hint.style.color = 'var(--accent)';
+            clearTimeout(hint._t);
+            hint._t = setTimeout(() => { hint.textContent = original; hint.style.color = ''; }, 1600);
+        }
+
+        function initPanelLayout() {
+            let gesture = null; // { mode: 'drag'|'resize', panel, el, pointerId, startX, startY, w, h, lastSwap }
+
+            const clearDropTargets = () => document.querySelectorAll('.panel.drop-target').forEach(p => p.classList.remove('drop-target'));
+
+            const onMove = (e) => {
+                if (!gesture) return;
+                const { mode, panel } = gesture;
+
+                if (mode === 'resize') {
+                    const w = Math.max(LAYOUT_MIN_W, gesture.w + (e.clientX - gesture.startX));
+                    const h = Math.max(LAYOUT_MIN_H, gesture.h + (e.clientY - gesture.startY));
+                    applyPanelSize(panel, w, h);
+                    return;
+                }
+
+                // Drag: scambia la posizione con il pannello sotto il puntatore
+                const under = document.elementFromPoint(e.clientX, e.clientY);
+                const over = under && under.closest ? under.closest('.main-container .panel') : null;
+                clearDropTargets();
+                if (!over || over === panel) { gesture.lastSwap = null; return; }
+                over.classList.add('drop-target');
+                if (over === gesture.lastSwap) return; // evita oscillazioni avanti/indietro
+
+                const ordered = panelsInVisualOrder();
+                const a = ordered.indexOf(panel), b = ordered.indexOf(over);
+                ordered[a] = over; ordered[b] = panel;
+                ordered.forEach((p, i) => { p.style.order = i; });
+                gesture.lastSwap = over;
+            };
+
+            const onUp = () => {
+                if (!gesture) return;
+                gesture.panel.classList.remove('dragging');
+                clearDropTargets();
+                if (gesture.el && gesture.el.releasePointerCapture && gesture.pointerId != null) {
+                    try { gesture.el.releasePointerCapture(gesture.pointerId); } catch (err) {}
+                }
+                gesture = null;
+                saveLayoutNow(true);
+            };
+
+            window.addEventListener('pointermove', onMove, { passive: true });
+            window.addEventListener('pointerup', onUp);
+            window.addEventListener('pointercancel', onUp);
+
+            getPanels().forEach(panel => {
+                const rz = document.createElement('div');
+                rz.className = 'resize-handle';
+                rz.title = 'Ridimensiona';
+                panel.appendChild(rz);
+
+                const start = (mode, el) => (e) => {
+                    if (e.button !== 0 && e.pointerType === 'mouse') return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    gesture = {
+                        mode, panel, el, pointerId: e.pointerId,
+                        startX: e.clientX, startY: e.clientY,
+                        w: panel.offsetWidth, h: panel.offsetHeight,
+                        lastSwap: null
+                    };
+                    panel.classList.add('dragging');
+                    if (el.setPointerCapture) { try { el.setPointerCapture(e.pointerId); } catch (err) {} }
+                };
+
+                const handle = panel.querySelector('.panel-drag');
+                if (handle) {
+                    handle.style.touchAction = 'none';
+                    handle.addEventListener('pointerdown', start('drag', handle));
+                }
+                rz.style.touchAction = 'none';
+                rz.addEventListener('pointerdown', start('resize', rz));
+            });
+
+            applyStoredLayout();
+        }
+
+        initPanelLayout();
+
+        // App installabile (funziona su localhost o HTTPS)
+        if ('serviceWorker' in navigator && window.isSecureContext) {
+            navigator.serviceWorker.register('/sw.js').catch(() => {});
+        }
+
+        // Micro-interazione: glow che segue il puntatore sui pulsanti
+        document.addEventListener('pointermove', (e) => {
+            const btn = e.target && e.target.closest ? e.target.closest('button') : null;
+            if (!btn) return;
+            const r = btn.getBoundingClientRect();
+            btn.style.setProperty('--mx', ((e.clientX - r.left) / r.width * 100) + '%');
+            btn.style.setProperty('--my', ((e.clientY - r.top) / r.height * 100) + '%');
+        }, { passive: true });
+    </script>
+</body>
+</html>

@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Monitor Timecode</title>
+    <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+    <link rel="manifest" href="/manifest-monitor.webmanifest">
+    <meta name="theme-color" content="#000000">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Monitor TC">
+    <link rel="apple-touch-icon" href="/icons/icon-192.png">
+    <!-- Font locali: funzionano anche senza Internet -->
+    <link rel="stylesheet" href="/vendor/fontsource/roboto-mono/500.css">
+    <link rel="stylesheet" href="/vendor/fontsource/roboto-mono/700.css">
+    <link rel="stylesheet" href="/vendor/fontsource/inter/600.css">
+    <link rel="stylesheet" href="/vendor/fontsource/inter/800.css">
+    <style>
+        :root {
+            --bg-0: #000000;
+            --bg-1: #0a0c10;
+            --accent: #00e5c0;
+            --amber: #ffb020;
+            --text-dim: #8d97a6;
+            --text-faint: #5b636f;
+            --ease: cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            background:
+                radial-gradient(1200px 800px at 50% -20%, rgba(0,229,192,0.06), transparent 60%),
+                radial-gradient(900px 600px at 50% 120%, rgba(120,90,255,0.06), transparent 60%),
+                var(--bg-0);
+            color: #ffffff;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+            height: 100vh;
+            height: 100dvh;
+            overflow: hidden;
+            font-family: 'Inter', Arial, sans-serif;
+            -webkit-font-smoothing: antialiased;
+            transition: background-color 0.12s var(--ease), color 0.12s var(--ease);
+            padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+        }
+
+        #init-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(4,6,9,0.97);
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 18px;
+            font-size: clamp(1.4rem, 3.5vw, 2.2rem);
+            font-weight: 800;
+            color: var(--amber);
+            cursor: pointer;
+            text-align: center;
+            letter-spacing: -0.01em;
+            padding: 20px;
+            backdrop-filter: blur(3px);
+            animation: overlayIn 0.5s var(--ease) both;
+            transition: opacity 0.4s var(--ease);
+        }
+        #init-overlay::before {
+            content: '⏱';
+            font-size: clamp(3rem, 9vw, 5.5rem);
+            animation: floatY 3s ease-in-out infinite;
+            filter: drop-shadow(0 0 22px rgba(255,176,32,0.5));
+        }
+        #init-overlay:hover { color: #ffc65c; }
+        #init-overlay .overlay-hint {
+            font-size: clamp(0.8rem, 1.8vw, 1rem); font-weight: 600; color: var(--text-dim);
+            max-width: 560px; line-height: 1.5;
+        }
+
+        /* --- BARRA SUPERIORE --- */
+        .top-bar {
+            width: 100%;
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 10px 14px 0;
+            font: 600 12px 'Inter', Arial, sans-serif;
+            letter-spacing: 0.05em; text-transform: uppercase;
+            color: var(--text-faint);
+            min-height: 26px;
+        }
+        #device-name .role { color: var(--accent); margin-left: 6px; }
+        #conn-status { display: flex; align-items: center; gap: 8px; }
+        #conn-status .dot { width: 9px; height: 9px; border-radius: 50%; background: #d63b3b; box-shadow: 0 0 8px #d63b3b; }
+        #conn-status.online .dot { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+        #conn-status.online .label { opacity: 0; transition: opacity 2s; }
+        #conn-status:not(.online) .label { color: #ff6b6b; }
+
+        /* --- COUNTDOWN (inizio spettacolo / intervallo) --- */
+        #countdown {
+            display: none;
+            margin-top: 6px;
+            padding: 8px 22px;
+            border-radius: 99px;
+            background: rgba(255,176,32,0.12);
+            border: 1px solid rgba(255,176,32,0.45);
+            color: var(--amber);
+            font-weight: 800;
+            font-size: clamp(1rem, 2.6vw, 1.6rem);
+            letter-spacing: 0.02em;
+            text-align: center;
+        }
+        #countdown.show { display: block; }
+        #countdown.late { background: rgba(214,59,59,0.15); border-color: rgba(255,107,107,0.6); color: #ff8a8a; }
+        #countdown .cd-time { font-family: 'Roboto Mono', monospace; margin-left: 8px; }
+
+        .tc-container {
+            text-align: center;
+            width: 100%;
+            animation: fadeDown 0.7s var(--ease) both;
+        }
+
+        .main-tc {
+            font-family: 'Roboto Mono', monospace;
+            font-size: 13vw;
+            font-weight: 700;
+            letter-spacing: 3px;
+            color: #ffffff;
+            text-shadow: 0 0 24px rgba(255,255,255,0.18), 0 0 70px rgba(0,229,192,0.10);
+            line-height: 1;
+            font-variant-numeric: tabular-nums;
+            transition: font-size 0.3s var(--ease);
+        }
+        .main-tc.paused { color: var(--amber); text-shadow: 0 0 24px rgba(255,176,32,0.25); }
+
+        .tod-tc {
+            font-family: 'Roboto Mono', monospace;
+            font-size: 4vw;
+            color: var(--text-dim);
+            margin-top: 12px;
+            font-weight: 500;
+            letter-spacing: 0.06em;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .bottom-area {
+            width: 90vw;
+            max-width: 900px;
+            margin-bottom: 3vh;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        /* WHEEL PICKER MONITORS */
+        .client-picker-wrapper {
+            position: relative;
+            width: 100%;
+            height: 200px;
+            overflow: hidden;
+            background: radial-gradient(120% 100% at 50% 0%, #11151c, #070a0e);
+            border-radius: 16px;
+            border: 1px solid #232b38;
+            box-shadow: 0 18px 50px rgba(0,0,0,0.6), inset 0 10px 30px rgba(0,0,0,0.5);
+            animation: fadeUp 0.7s var(--ease) both;
+            animation-delay: 0.15s;
+        }
+        .client-picker-wrapper::before, .client-picker-wrapper::after {
+            content: '';
+            position: absolute;
+            left: 0; right: 0;
+            height: 65px;
+            pointer-events: none;
+            z-index: 2;
+        }
+        .client-picker-wrapper::before { top: 0; background: linear-gradient(to bottom, rgba(7,10,14,0.96), rgba(7,10,14,0)); }
+        .client-picker-wrapper::after { bottom: 0; background: linear-gradient(to top, rgba(7,10,14,0.96), rgba(7,10,14,0)); }
+
+        .client-picker-highlight {
+            position: absolute;
+            top: 65px; left: 10px; right: 10px; height: 70px;
+            background: rgba(0, 229, 192, 0.13);
+            border-top: 2px solid var(--accent);
+            border-bottom: 2px solid var(--accent);
+            border-radius: 10px;
+            pointer-events: none;
+            z-index: 1;
+            animation: highlightPulse 2.6s ease-in-out infinite;
+        }
+
+        .client-picker-list {
+            height: 100%;
+            padding: 65px 0;
+            box-sizing: border-box;
+            scrollbar-width: none;
+            /* Solo visualizzazione: lo scroll lo pilota la regia */
+            overflow-y: hidden;
+            pointer-events: none;
+        }
+        .client-picker-list::-webkit-scrollbar { display: none; }
+
+        .client-picker-item {
+            height: 70px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 0 15px;
+            box-sizing: border-box;
+            transition: transform 0.35s var(--ease), opacity 0.35s var(--ease), filter 0.35s var(--ease);
+            opacity: 0.28;
+            transform: scale(0.85);
+            text-align: center;
+        }
+        .client-picker-item.active {
+            opacity: 1;
+            transform: scale(1.15);
+            color: var(--accent);
+            font-weight: bold;
+            text-shadow: 0 0 12px rgba(0, 229, 192, 0.45);
+        }
+        .c-item-scena { font-size: 3.2vw; font-weight: 800; color: var(--amber); letter-spacing: 0.08em; }
+        .c-item-nome { font-size: 4.5vw; font-weight: 800; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+        .c-item-note { font-size: 2.8vw; color: var(--text-dim); font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+
+        /* --- SCENA SUCCESSIVA --- */
+        #next-scene {
+            display: none;
+            align-items: center;
+            gap: 14px;
+            padding: 12px 18px;
+            border-radius: 14px;
+            background: linear-gradient(180deg, #11151c, #0a0d12);
+            border: 1px solid #232b38;
+            border-left: 4px solid var(--amber);
+            animation: fadeUp 0.7s var(--ease) both;
+            animation-delay: 0.25s;
+        }
+        #next-scene.show { display: flex; }
+        #next-scene .ns-tag { font-size: 12px; font-weight: 800; letter-spacing: 0.14em; color: var(--amber); white-space: nowrap; }
+        #next-scene .ns-body { display: flex; flex-direction: column; min-width: 0; }
+        #next-scene .ns-name { font-size: clamp(1rem, 2.6vw, 1.4rem); font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        #next-scene .ns-note { font-size: clamp(0.75rem, 1.8vw, 0.95rem); color: var(--text-dim); font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        #next-scene.last { border-left-color: var(--text-faint); }
+        #next-scene.last .ns-tag { color: var(--text-faint); }
+
+        @media (min-width: 768px) {
+            .c-item-scena { font-size: 16px; }
+            .c-item-nome { font-size: 24px; }
+            .c-item-note { font-size: 14px; }
+        }
+
+        /* ============ VISTE PER RUOLO ============ */
+        /* Palco / quinte: conta cosa succede adesso e cosa viene dopo */
+        body.role-palco .main-tc, body.role-quinte .main-tc { font-size: 8vw; }
+        body.role-palco #next-scene, body.role-quinte #next-scene { padding: 18px 22px; border-left-width: 6px; }
+        body.role-palco #next-scene .ns-name, body.role-quinte #next-scene .ns-name { font-size: clamp(1.4rem, 4vw, 2.4rem); }
+        body.role-palco #next-scene .ns-tag, body.role-quinte #next-scene .ns-tag { font-size: 15px; }
+
+        /* Camerini: ora del giorno e countdown in primo piano, timecode secondario */
+        body.role-camerini .main-tc { font-size: 6vw; color: var(--text-dim); text-shadow: none; }
+        body.role-camerini .tod-tc { font-size: 11vw; color: #fff; font-weight: 700; margin-top: 4px; }
+        body.role-camerini .tod-tc .tod-label { display: none; }
+        body.role-camerini .tc-container { display: flex; flex-direction: column-reverse; }
+        body.role-camerini #countdown { font-size: clamp(1.4rem, 4vw, 2.6rem); padding: 12px 30px; }
+        body.role-camerini #next-scene .ns-name { font-size: clamp(1.2rem, 3.4vw, 2rem); }
+
+        /* Luci / audio: timecode al massimo */
+        body.role-luci .main-tc, body.role-audio .main-tc { font-size: 15vw; }
+
+        .flash-white {
+            background-color: #ffffff !important;
+            color: #000000 !important;
+            animation: flashPulse 0.3s ease-out;
+        }
+
+        /* --- MESSAGGI --- */
+        #message-banner {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            background: linear-gradient(180deg, rgba(255,176,32,0.98), rgba(240,150,20,0.98));
+            color: #101318;
+            padding: 16px 34px;
+            font-size: clamp(1.2rem, 2.4vw, 2rem);
+            border-radius: 14px;
+            font-weight: 800;
+            display: none;
+            z-index: 1000;
+            white-space: normal;
+            text-align: center;
+            max-width: 92vw;
+            width: max-content;
+            overflow-wrap: anywhere;
+            box-shadow: 0 14px 40px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.15) inset;
+        }
+        #message-banner.show {
+            display: block;
+            animation: bannerIn 0.45s var(--ease) forwards;
+        }
+
+        /* --- CHIAMATE A TUTTO SCHERMO --- */
+        #call-overlay {
+            position: fixed; inset: 0; z-index: 2000;
+            display: none;
+            flex-direction: column; justify-content: center; align-items: center; gap: 18px;
+            background: radial-gradient(circle at 50% 40%, rgba(255,176,32,0.30), rgba(5,6,8,0) 65%), #050608;
+            text-align: center; padding: 24px;
+            cursor: pointer;
+        }
+        #call-overlay.show { display: flex; animation: callIn 0.5s var(--ease) both; }
+        #call-overlay .call-tag { font-size: clamp(0.9rem, 2vw, 1.2rem); font-weight: 800; letter-spacing: 0.3em; color: var(--amber); }
+        #call-overlay .call-text {
+            font-size: clamp(2.4rem, 9vw, 7rem); font-weight: 800; line-height: 1.05;
+            color: #fff; text-shadow: 0 0 40px rgba(255,176,32,0.5);
+            animation: callPulse 1.2s ease-in-out 3;
+        }
+        #call-overlay .call-sub { font-size: clamp(1rem, 3vw, 2rem); font-weight: 600; color: var(--text-dim); }
+        #call-overlay .call-close { position: absolute; bottom: 24px; font-size: 13px; color: var(--text-faint); }
+
+        /* --- ANIMAZIONI --- */
+        @keyframes overlayIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes floatY { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-12px); } }
+        @keyframes fadeDown { from { opacity: 0; transform: translateY(-16px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes fadeUp { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes highlightPulse {
+            0%, 100% { box-shadow: inset 0 0 20px rgba(0,229,192,0.06); }
+            50% { box-shadow: inset 0 0 30px rgba(0,229,192,0.20); }
+        }
+        @keyframes bannerIn {
+            from { opacity: 0; transform: translateX(-50%) translateY(30px) scale(0.96); }
+            to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+        }
+        @keyframes flashPulse { from { filter: brightness(1.6); } to { filter: brightness(1); } }
+        @keyframes callIn { from { opacity: 0; transform: scale(1.04); } to { opacity: 1; transform: scale(1); } }
+        @keyframes callPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation: none !important; transition: none !important; }
+        }
+        @media (max-height: 520px) {
+            .client-picker-wrapper { height: 140px; }
+            .client-picker-list { padding: 35px 0; }
+            .client-picker-highlight { top: 35px; }
+            .client-picker-wrapper::before, .client-picker-wrapper::after { height: 35px; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="init-overlay" onclick="unlockBrowser()">
+    Tocca lo schermo<br>per attivare Monitor &amp; Audio
+    <div class="overlay-hint" id="overlay-hint"></div>
+</div>
+
+<div class="top-bar">
+    <div id="device-name"></div>
+    <div id="conn-status"><span class="label">Connessione...</span><span class="dot"></span></div>
+</div>
+
+<div id="countdown"><span class="cd-label"></span><span class="cd-time"></span></div>
+
+<div class="tc-container">
+    <div class="main-tc" id="display">00:00:00:00</div>
+    <div class="tod-tc">
+        <span class="tod-label">TOD </span><span id="local-tod">00:00:00:00</span>
+    </div>
+</div>
+
+<div class="bottom-area">
+    <!-- WHEEL PICKER SCENE -->
+    <div class="client-picker-wrapper">
+        <div class="client-picker-highlight"></div>
+        <div class="client-picker-list" id="picker-list-client">
+            <div class="client-picker-item active">
+                <span class="c-item-nome">In attesa di scaletta...</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- SCENA SUCCESSIVA -->
+    <div id="next-scene">
+        <span class="ns-tag">PROSSIMA ▸</span>
+        <div class="ns-body">
+            <span class="ns-name"></span>
+            <span class="ns-note"></span>
+        </div>
+    </div>
+</div>
+
+<div id="message-banner"></div>
+
+<div id="call-overlay" onclick="hideCall()">
+    <div class="call-tag">CHIAMATA</div>
+    <div class="call-text"></div>
+    <div class="call-sub"></div>
+    <div class="call-close">Tocca per chiudere</div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/tc-common.js"></script>
+<script>
+    let audioCtx = null;
+    let wakeLock = null;
+
+    const ROLE_LABELS = { generale: 'Generale', palco: 'Palco', quinte: 'Quinte', camerini: 'Camerini', luci: 'Luci', audio: 'Audio' };
+
+    // Su HTTP il browser non permette di tenere lo schermo acceso
+    if (!window.isSecureContext) {
+        document.getElementById('overlay-hint').textContent =
+            'Suggerimento: per tenere lo schermo sempre acceso apri la versione HTTPS (QR 🔒 nel pannello della regia).';
+    }
+
+    // --- SBLOCCO AUDIO, SCHERMO SEMPRE ACCESO, FULLSCREEN ---
+    async function unlockBrowser() {
+        const overlay = document.getElementById('init-overlay');
+        if (overlay) {
+            overlay.style.opacity = '0';
+            setTimeout(() => { overlay.style.display = 'none'; }, 400);
+        }
+
+        try {
+            audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') await audioCtx.resume();
+        } catch (e) {}
+
+        try {
+            const el = document.documentElement;
+            const req = el.requestFullscreen || el.webkitRequestFullscreen;
+            if (req && !document.fullscreenElement) {
+                const p = req.call(el);
+                if (p && p.catch) p.catch(() => {});
+            }
+        } catch (e) {}
+
+        requestWakeLock();
+    }
+
+    async function requestWakeLock() {
+        try {
+            if ('wakeLock' in navigator && !wakeLock) {
+                wakeLock = await navigator.wakeLock.request('screen');
+                wakeLock.addEventListener('release', () => { wakeLock = null; });
+            }
+        } catch (e) {}
+    }
+    // Il wake lock si perde quando la pagina va in background: lo riprendiamo
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && audioCtx) requestWakeLock();
+    });
+
+    // Beep breve (ciak / ping / chiamate) – funziona solo dopo il tocco iniziale
+    function beep(freq = 1000, durationMs = 120, volume = 0.4, delayMs = 0) {
+        if (!audioCtx || audioCtx.state !== 'running') return;
+        const t = audioCtx.currentTime + delayMs / 1000;
+        const d = durationMs / 1000;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0, t);
+        gain.gain.linearRampToValueAtTime(volume, t + 0.005);
+        gain.gain.setValueAtTime(volume, t + d - 0.01);
+        gain.gain.linearRampToValueAtTime(0, t + d);
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start(t);
+        osc.stop(t + d + 0.02);
+    }
+
+    function flash(cls, ms = 300) {
+        document.body.classList.remove('flash-white');
+        void document.body.offsetWidth;
+        document.body.classList.add(cls);
+        clearTimeout(flash._t);
+        flash._t = setTimeout(() => document.body.classList.remove(cls), ms);
+    }
+
+    // --- SCALETTA ---
+    let renderedSetlistKey = '';
+
+    function renderClientSetlist() {
+        const listEl = document.getElementById('picker-list-client');
+        const key = JSON.stringify(localState.setlist || []);
+
+        if (key !== renderedSetlistKey) {
+            renderedSetlistKey = key;
+            if (!localState.setlist || localState.setlist.length === 0) {
+                listEl.innerHTML = '<div class="client-picker-item active"><span class="c-item-nome">In attesa di scaletta...</span></div>';
+                renderNextScene();
+                return;
+            }
+            listEl.innerHTML = localState.setlist.map((item, index) => `
+                <div class="client-picker-item">
+                    <span class="c-item-scena">SCENA ${TC.escapeHtml(item.scena || index + 1)}</span>
+                    <span class="c-item-nome">${TC.escapeHtml(item.nomeScena)}</span>
+                    ${item.note ? `<span class="c-item-note">${TC.escapeHtml(item.note)}</span>` : ''}
+                </div>`).join('');
+        }
+
+        listEl.querySelectorAll('.client-picker-item').forEach((el, i) => {
+            el.classList.toggle('active', i === localState.currentSceneIndex);
+        });
+        renderNextScene();
+    }
+
+    function renderNextScene() {
+        const box = document.getElementById('next-scene');
+        const list = localState.setlist || [];
+        if (list.length === 0) { box.classList.remove('show'); return; }
+
+        const next = list[localState.currentSceneIndex + 1];
+        box.classList.add('show');
+        box.classList.toggle('last', !next);
+        box.querySelector('.ns-tag').textContent = next ? 'PROSSIMA ▸' : 'FINE ▸';
+        box.querySelector('.ns-name').textContent = next
+            ? `Scena ${next.scena || localState.currentSceneIndex + 2} – ${next.nomeScena}`
+            : 'Ultima scena in corso';
+        box.querySelector('.ns-note').textContent = next ? (next.note || '') : '';
+    }
+
+    function getClientItemHeight() {
+        const item = document.querySelector('#picker-list-client .client-picker-item');
+        return item ? item.offsetHeight : 70;
+    }
+
+    function scrollToCurrentScene() {
+        const listEl = document.getElementById('picker-list-client');
+        if (!localState.setlist || localState.setlist.length === 0) return;
+        const target = localState.currentSceneIndex * getClientItemHeight();
+        listEl.scrollTo({ top: target, behavior: 'smooth' });
+    }
+
+    // --- SOCKET ---
+    // ?ruolo=camerini nell'URL imposta la vista iniziale (la regia può cambiarla)
+    const requestedView = new URLSearchParams(location.search).get('ruolo');
+    const socket = io({ auth: { deviceId: TC.getDeviceId(), view: requestedView || undefined } });
+    let localState = { isRunning: false, startTime: 0, accumulatedTime: 0, fps: 25, setlist: [], currentSceneIndex: 0, countdown: null };
+
+    TC.startAutoSync(socket);
+
+    const connEl = document.getElementById('conn-status');
+    function setConn(online) {
+        connEl.classList.toggle('online', online);
+        connEl.querySelector('.label').textContent = online ? 'Online' : 'Disconnesso – riconnessione...';
+    }
+    socket.on('connect', () => setConn(true));
+    socket.on('disconnect', () => setConn(false));
+    socket.io.on('reconnect_attempt', () => setConn(false));
+
+    socket.on('sync', (serverState) => {
+        localState = serverState;
+        renderClientSetlist();
+        scrollToCurrentScene();
+    });
+
+    socket.on('device_info', ({ name, role }) => {
+        const el = document.getElementById('device-name');
+        el.textContent = name || '';
+        const r = document.createElement('span');
+        r.className = 'role';
+        r.textContent = '· ' + (ROLE_LABELS[role] || role);
+        el.appendChild(r);
+        Object.keys(ROLE_LABELS).forEach(k => document.body.classList.toggle('role-' + k, k === role));
+        // Le dimensioni della wheel possono cambiare con la vista
+        setTimeout(scrollToCurrentScene, 350);
+    });
+
+    // --- LOOP DI DISPLAY (un solo requestAnimationFrame, DOM aggiornato solo se cambia) ---
+    const displayEl = document.getElementById('display');
+    const todEl = document.getElementById('local-tod');
+    const cdEl = document.getElementById('countdown');
+    let lastTc = '', lastTod = '', lastPaused = null, lastCd = '';
+
+    function renderCountdown() {
+        const cd = localState.countdown;
+        let label = '', time = '', late = false;
+        if (cd) {
+            const remaining = cd.target - TC.serverNow();
+            const mmss = (ms) => {
+                const s = Math.ceil(Math.abs(ms) / 1000);
+                const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
+                return (h ? h + ':' + TC.pad(m) : TC.pad(m)) + ':' + TC.pad(ss);
+            };
+            if (remaining > 0) {
+                label = cd.kind === 'show' ? 'Inizio spettacolo tra' : 'Fine intervallo tra';
+                time = mmss(remaining);
+            } else {
+                late = true;
+                label = cd.kind === 'show' ? 'Inizio in ritardo di' : 'Intervallo finito da';
+                time = mmss(remaining);
+            }
+        }
+        const key = label + time + late;
+        if (key === lastCd) return;
+        lastCd = key;
+        cdEl.classList.toggle('show', !!cd);
+        cdEl.classList.toggle('late', late);
+        cdEl.querySelector('.cd-label').textContent = label;
+        cdEl.querySelector('.cd-time').textContent = time;
+    }
+
+    function tick() {
+        const tc = TC.formatTc(TC.elapsedMs(localState), localState.fps);
+        if (tc !== lastTc) { displayEl.textContent = tc; lastTc = tc; }
+
+        const tod = TC.formatTod(localState.fps);
+        if (tod !== lastTod) { todEl.textContent = tod; lastTod = tod; }
+
+        const paused = !localState.isRunning && localState.accumulatedTime > 0;
+        if (paused !== lastPaused) { displayEl.classList.toggle('paused', paused); lastPaused = paused; }
+
+        renderCountdown();
+        requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+
+    // --- MESSAGGI, PING, CIAK, CHIAMATE ---
+    socket.on('show_message', (msg) => {
+        const banner = document.getElementById('message-banner');
+        banner.textContent = msg;
+        banner.classList.remove('show');
+        void banner.offsetWidth; // riavvia l'animazione d'ingresso
+        banner.classList.add('show');
+        beep(660, 90, 0.25);
+        clearTimeout(banner._hideT);
+        banner._hideT = setTimeout(() => { banner.classList.remove('show'); }, 8000);
+    });
+
+    socket.on('ping_flash', () => {
+        flash('flash-white');
+        beep(1500, 80, 0.3);
+    });
+
+    socket.on('ciak', () => {
+        flash('flash-white', 250);
+        beep(1000, 200, 0.6);
+    });
+
+    let callTimer = null;
+    function hideCall() {
+        document.getElementById('call-overlay').classList.remove('show');
+        clearTimeout(callTimer);
+    }
+
+    socket.on('call', ({ text, sub }) => {
+        const ov = document.getElementById('call-overlay');
+        ov.querySelector('.call-text').textContent = text;
+        ov.querySelector('.call-sub').textContent = sub || '';
+        ov.classList.remove('show');
+        void ov.offsetWidth;
+        ov.classList.add('show');
+        // Tre rintocchi, come il campanello del teatro
+        beep(880, 220, 0.5, 0);
+        beep(880, 220, 0.5, 350);
+        beep(1175, 420, 0.5, 700);
+        if (navigator.vibrate) navigator.vibrate([200, 120, 200, 120, 400]);
+        clearTimeout(callTimer);
+        callTimer = setTimeout(hideCall, 20000);
+    });
+
+    // --- APP INSTALLABILE / OFFLINE ---
+    if ('serviceWorker' in navigator && window.isSecureContext) {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+</script>
+</body>
+</html>
